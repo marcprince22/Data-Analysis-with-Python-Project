@@ -12,8 +12,8 @@ data.describe()
 # %%
 # historgram of the target variable
 fig, ax = plt.subplots(figsize=(8, 5))
-ax.hist(data["turnout_mean"], bins=30, edgecolor="white")
-ax.axvline(data["turnout_mean"].mean(), color="red",
+ax.hist(data["turnout"], bins=30, edgecolor="white")
+ax.axvline(data["turnout"].mean(), color="red",
            linestyle="--", label="Mean")
 
 ax.set_xlabel("Average turnout 2015-2023 (%)")
@@ -29,19 +29,19 @@ plt.show()
 
 # %%
 # search for outliers
-outliers = data[data["turnout_mean"] > 70]
-print(outliers[["GDENR", "turnout_mean", "canton"]])
+outliers = data[data["turnout"] > 70]
+print(outliers[["GDENR", "turnout", "canton"]])
 # why are alomst every one from Schaffhausen?
 
 # %%
 # compare canton with a boxplot
 # sorts cantons by median turnout
-order = data.groupby("canton")["turnout_mean"].median().sort_values().index
+order = data.groupby("canton")["turnout"].median().sort_values().index
 
 # creats a list for list with turnout values for each canton
 groups = []
 for canton in order:
-    groups.append(data.loc[data["canton"] == canton, "turnout_mean"].dropna())
+    groups.append(data.loc[data["canton"] == canton, "turnout"].dropna())
 
 # plot it in the boxplot
 fig, ax = plt.subplots(figsize=(9, 9))
@@ -53,8 +53,8 @@ fig.savefig(PATH + "figures/boxplot_turnout_canton.png",
 plt.show()
 # %%
 #  divide turnout into two groups: Schaffhausen and the rest of Switzerland
-sh = data[data["canton"] == "Schaffhausen"]["turnout_mean"]
-rest = data[data["canton"] != "Schaffhausen"]["turnout_mean"].dropna()
+sh = data[data["canton"] == "Schaffhausen"]["turnout"]
+rest = data[data["canton"] != "Schaffhausen"]["turnout"].dropna()
 
 fig, ax = plt.subplots(figsize=(8, 5))
 ax.hist(rest, bins=40, edgecolor="white", label="Other cantons")
@@ -71,8 +71,8 @@ plt.show()
 # %%
 # Distributions of all explanatory variables
 variables = ["population", "population_density", "share_age_0_19", "share_age_65plus",
-             "share_foreign", "share_primary_sector", "share_tertiary",
-             "income_median", "income_gini", "social_assistance_rate"]
+             "foreigner_rate", "share_primary_sector", "tertiary_share",
+             "median_income", "income_gini", "social_assistance_rate"]
 
 fig, axes = plt.subplots(nrows=2, ncols=5, figsize=(16, 6))
 axes = axes.flatten()
@@ -96,8 +96,8 @@ data["log_population_density"] = np.log(data["population_density"])
 # scatter plots of explanatory variables against turnout
 
 variables = ["log_population", "log_population_density", "share_age_0_19", "share_age_65plus",
-             "share_foreign", "share_primary_sector", "share_tertiary",
-             "income_median", "income_gini", "social_assistance_rate"]
+             "foreigner_rate", "share_primary_sector", "tertiary_share",
+             "median_income", "income_gini", "social_assistance_rate"]
 
 sh = data[data["canton"] == "Schaffhausen"]
 rest = data[data["canton"] != "Schaffhausen"]
@@ -106,9 +106,9 @@ rest = data[data["canton"] != "Schaffhausen"]
 fig, axes = plt.subplots(nrows=2, ncols=5, figsize=(18, 7), sharey=True)
 axes = axes.flatten()
 for i, var in enumerate(variables):
-    axes[i].scatter(rest[var], rest["turnout_mean"], s=5,
+    axes[i].scatter(rest[var], rest["turnout"], s=5,
                     alpha=0.3, label="Other cantons")
-    axes[i].scatter(sh[var], sh["turnout_mean"], s=8,
+    axes[i].scatter(sh[var], sh["turnout"], s=8,
                     color="orange", label="Schaffhausen")
     axes[i].set_xlabel(var)
 axes[0].set_ylabel("Average turnout (%)")
@@ -121,7 +121,7 @@ fig.savefig(PATH + "figures/scatter_turnout_variables.png",
 plt.show()
 # %%
 # creating a correlation matrix for the explanatory variables
-corr_variables = ["turnout_mean"] + variables
+corr_variables = ["turnout"] + variables
 corr = data[corr_variables].corr()
 
 fig, ax = plt.subplots(figsize=(10, 8))
@@ -144,6 +144,6 @@ fig.savefig(PATH + "figures/correlation_matrix.png",
             dpi=150, bbox_inches="tight")
 plt.show()
 
-# as we saw in the scatter plots turnout and share_tertiary are highly correlated, which is also reflected in the correlation matrix.
-# Risk of Multicollinearity in the regression model. (share_age_0_19 and share_age_65plus) (log_population and log_population_density) (log_population and share_primary_sector), (share_tertiary and income_median)
+# as we saw in the scatter plots turnout and tertiary_share are highly correlated, which is also reflected in the correlation matrix.
+# Risk of Multicollinearity in the regression model. (share_age_0_19 and share_age_65plus) (log_population and log_population_density) (log_population and share_primary_sector), (tertiary_share and median_income)
 # %%
