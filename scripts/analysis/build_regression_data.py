@@ -22,29 +22,30 @@ data = data.merge(income, on="GDENR", how="left")
 data.shape # (2110, 21)
 
 # %%
-#shorter english name columns
+# shorter English column names (same names as in the Zurich panel where possible)
 
 data = data.rename(columns={
     "Population - Residents": "population",
     "Population - Share of age group 0-19 years": "share_age_0_19",
     "Population - Share of age group 65+ years": "share_age_65plus",
-    "Population - Foreign nationals": "share_foreign",
+    "Population - Foreign nationals": "foreigner_rate",
     "Social security - Social assistance rate": "social_assistance_rate",
     "Population density": "population_density",
     "Share primary sector": "share_primary_sector",
-    "TERTIARY": "share_tertiary",
-    "Median_2015": "income_median",
+    "TERTIARY": "tertiary_share",
+    "Median_2015": "median_income",
     "Gini_2015": "income_gini",
-    "Kanton": "canton"
+    "Kanton": "canton",
+    "turnout_mean": "turnout",
 })
 
 # %%
 # keep only variables for the analysis
-keep = ["GDENR", "turnout_mean", "n_votes",
+keep = ["GDENR", "turnout", "n_votes",
         "population", "population_density",
-        "share_age_0_19", "share_age_65plus", "share_foreign",
-        "share_primary_sector", "share_tertiary",
-        "income_median", "income_gini", "social_assistance_rate", "canton"]
+        "share_age_0_19", "share_age_65plus", "foreigner_rate",
+        "share_primary_sector", "tertiary_share",
+        "median_income", "income_gini", "social_assistance_rate", "canton"]
 data = data[keep]
 
 print(data.shape)  # (2110, 13
