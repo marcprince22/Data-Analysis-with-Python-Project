@@ -19,13 +19,13 @@ INDICATORS = {
     "population_density": ("Population density", "people/km²", 1),
     "share_age_0_19": ("Share aged 0–19", "%", 1),
     "share_age_65plus": ("Share aged 65 and over", "%", 1),
-    "share_foreign": ("Share of foreign nationals", "%", 1),
+    "foreigner_rate": ("Share of foreign nationals", "%", 1),
     "social_assistance_rate": ("Social assistance rate", "%", 1),
 }
 ZURICH_INDICATORS = {
     "turnout": INDICATORS["turnout_2019"],
     "population_density": INDICATORS["population_density"],
-    "foreigner_rate": INDICATORS["share_foreign"],
+    "foreigner_rate": INDICATORS["foreigner_rate"],
     "social_assistance_rate": INDICATORS["social_assistance_rate"],
     "unemployment_rate": ("Unemployment rate (ages 15–64)", "%", 1),
     "tertiary_share": ("Tertiary education attainment (ages 25–64)", "%", 1),
