@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -14,6 +15,14 @@ INPUT_FILE = PROJECT_ROOT / "data" / "clean_data" / "zh_regression_panel.csv"
 VIF_FILE = PROJECT_ROOT / "figures" / "zh_vif.csv"
 PLOT_FILE = PROJECT_ROOT / "figures" / "zh_regression_assumption_check.png"
 TESTS_FILE = PROJECT_ROOT / "figures" / "zh_residual_tests.csv"
+MAP_INPUT_FILE = (
+    PROJECT_ROOT / "data" / "raw_data" / "app_data" / "municipalities_api_50m.geojson"
+)
+YEAR_PLOT_FILE = PROJECT_ROOT / "figures" / "zh_year_effects.png"
+MUNICIPALITY_FILE = PROJECT_ROOT / "figures" / "zh_municipality_effects.csv"
+MUNICIPALITY_PLOT_FILE = PROJECT_ROOT / "figures" / "zh_municipality_effects.png"
+MUNICIPALITY_MAP_FILE = PROJECT_ROOT / "figures" / "zh_municipality_effects_map.png"
+INCOME_PLOT_FILE = PROJECT_ROOT / "figures" / "zh_income_pooled_vs_within.png"
 
 
 def main():
@@ -51,19 +60,25 @@ def main():
         vif_pooled.append(variance_inflation_factor(X_pooled.values, i))
         vif_within.append(variance_inflation_factor(X_within.values, i))
 
-    vif = pd.DataFrame({"variable": factors, "VIF pooled": vif_pooled, "VIF within": vif_within})
+    vif = pd.DataFrame(
+        {"variable": factors, "VIF pooled": vif_pooled, "VIF within": vif_within}
+    )
 
     df["resid"] = model3.resid
     df = df.sort_values(["GDENR", "year"])
     df["resid_lag"] = df.groupby("GDENR")["resid"].shift(1)
     autocorrelation = df["resid"].corr(df["resid_lag"])
 
-    bp_stat, bp_pvalue, f_stat, f_pvalue = het_breuschpagan(model3.resid, X_pooled.loc[model3.resid.index])
+    bp_stat, bp_pvalue, f_stat, f_pvalue = het_breuschpagan(
+        model3.resid, X_pooled.loc[model3.resid.index]
+    )
 
-    tests = pd.DataFrame({
-        "test": ["Autocorrelation of residuals (lag 1)", "Breusch-Pagan p-value"],
-        "value": [autocorrelation, bp_pvalue],
-    })
+    tests = pd.DataFrame(
+        {
+            "test": ["Autocorrelation of residuals (lag 1)", "Breusch-Pagan p-value"],
+            "value": [autocorrelation, bp_pvalue],
+        }
+    )
 
     influence = model3.get_influence()
 
@@ -116,15 +131,128 @@ def main():
     ax.set_ylabel("Cook's distance")
     ax.set_title("Cook's distance")
 
+    years = sorted(df["year"].unique())
+    year_effects = [0.0]
+    for year in years[1:]:
+        year_effects.append(model3.params[f"C(year)[T.{year}]"])
+
+    fig2, ax2 = plt.subplots(figsize=(9, 5))
+    ax2.plot(years, year_effects, marker="o")
+    ax2.axhline(0, color="grey", linestyle="--")
+    ax2.set_xticks(years)
+    ax2.set_xlabel("Year")
+    ax2.set_ylabel("Turnout compared to 2011 (percentage points)")
+    ax2.set_title("Year effects in the main model")
+
+    municipalities = sorted(df["GDENR"].unique())
+    municipality_effects = [0.0]
+    for gdenr in municipalities[1:]:
+        municipality_effects.append(model3.params[f"C(GDENR)[T.{gdenr}]"])
+
+    effects = pd.DataFrame(
+        {"GDENR": municipalities, "municipality_effect": municipality_effects}
+    )
+    effects["municipality_effect"] = (
+        effects["municipality_effect"] - effects["municipality_effect"].mean()
+    )
+
+    fig3, ax3 = plt.subplots(figsize=(8, 4))
+    ax3.hist(effects["municipality_effect"], bins=30)
+    ax3.axvline(0, color="red", linestyle="--")
+    ax3.set_xlabel("Municipality effect (percentage points vs. typical municipality)")
+    ax3.set_ylabel("Number of municipalities")
+    ax3.set_title("Municipality fixed effects, Model 3")
+
+    shapes = gpd.read_file(MAP_INPUT_FILE)
+    shapes = shapes[shapes["kantonsnummer"] == 1]
+    shapes = shapes.rename(columns={"bfs_nummer": "GDENR"})
+    shapes = shapes.merge(effects, on="GDENR")
+
+    fig4, ax4 = plt.subplots(figsize=(8, 8))
+    shapes.plot(
+        column="municipality_effect",
+        cmap="RdBu",
+        vmin=-18,
+        vmax=18,
+        legend=True,
+        edgecolor="white",
+        linewidth=0.3,
+        ax=ax4,
+    )
+    ax4.set_axis_off()
+    ax4.set_title("Municipality fixed effects, Model 3")
+
+    df["turnout_within"] = df["turnout"] - df.groupby("GDENR")["turnout"].transform(
+        "mean"
+    )
+    df["turnout_within"] = df["turnout_within"] - df.groupby("year")[
+        "turnout_within"
+    ].transform("mean")
+
+    df["income_within"] = df["log_median_income"] - df.groupby("GDENR")[
+        "log_median_income"
+    ].transform("mean")
+    df["income_within"] = df["income_within"] - df.groupby("year")[
+        "income_within"
+    ].transform("mean")
+
+    slope_pooled, intercept_pooled = np.polyfit(
+        df["log_median_income"], df["turnout"], 1
+    )
+    slope_within, intercept_within = np.polyfit(
+        df["income_within"], df["turnout_within"], 1
+    )
+
+    fig5, ax5 = plt.subplots(1, 2, figsize=(12, 5))
+
+    ax5[0].scatter(df["log_median_income"], df["turnout"], s=5)
+    ax5[0].plot(
+        df["log_median_income"],
+        intercept_pooled + slope_pooled * df["log_median_income"],
+        color="red",
+    )
+    ax5[0].set_title("Pooled")
+    ax5[0].set_xlabel("Log median income")
+    ax5[0].set_ylabel("Turnout (%)")
+
+    ax5[1].scatter(df["income_within"], df["turnout_within"], s=5)
+    ax5[1].plot(
+        df["income_within"],
+        intercept_within + slope_within * df["income_within"],
+        color="red",
+    )
+    ax5[1].set_title("Within (Gemeinde and year means removed)")
+    ax5[1].set_xlabel("Log median income (within)")
+    ax5[1].set_ylabel("Turnout (within)")
+
     vif.round(2).to_csv(VIF_FILE, index=False)
     tests.round(3).to_csv(TESTS_FILE, index=False)
     fig.savefig(PLOT_FILE, dpi=150, bbox_inches="tight")
+    fig2.savefig(YEAR_PLOT_FILE, dpi=150, bbox_inches="tight")
+    effects.round(2).to_csv(MUNICIPALITY_FILE, index=False)
+    fig3.savefig(MUNICIPALITY_PLOT_FILE, dpi=150, bbox_inches="tight")
+    fig4.savefig(MUNICIPALITY_MAP_FILE, dpi=150, bbox_inches="tight")
+    fig5.savefig(INCOME_PLOT_FILE, dpi=150, bbox_inches="tight")
 
     print(vif.round(2))
     print("Largest Cook's distance:", round(diag["cooks"].max(), 3))
     print("Rows with Cook's distance above 1:", (diag["cooks"] > 1).sum())
     print(tests.round(3))
-    print("Saved", VIF_FILE.name, TESTS_FILE.name, "and", PLOT_FILE.name)
+    print(
+        "Slope pooled:", round(slope_pooled, 1), "Slope within:", round(slope_within, 1)
+    )
+    print(
+        "Saved",
+        VIF_FILE.name,
+        TESTS_FILE.name,
+        PLOT_FILE.name,
+        YEAR_PLOT_FILE.name,
+        MUNICIPALITY_FILE.name,
+        MUNICIPALITY_PLOT_FILE.name,
+        MUNICIPALITY_MAP_FILE.name,
+        "and",
+        INCOME_PLOT_FILE.name,
+    )
 
 
 if __name__ == "__main__":
