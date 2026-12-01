@@ -3,8 +3,17 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.colors import LinearSegmentedColormap
 
 PATH = "../../"
+
+# Colors that match the map in our app
+BLUE = "#1466ae"
+LIGHT_BLUE = "#a7c4e2"
+RED = "#b71932"
+YELLOW = "#ffd700"
+BLACK = "#1a1a1a"
+DARK_GREY = "#333333"
 
 data = pd.read_csv(PATH + "data/clean_data/regression_data.csv")
 data.describe()
@@ -12,8 +21,8 @@ data.describe()
 # %%
 # historgram of the target variable
 fig, ax = plt.subplots(figsize=(8, 5))
-ax.hist(data["turnout"], bins=30, edgecolor="white")
-ax.axvline(data["turnout"].mean(), color="red",
+ax.hist(data["turnout"], bins=30, edgecolor="white", color=BLUE)
+ax.axvline(data["turnout"].mean(), color=DARK_GREY,
            linestyle="--", label="Mean")
 
 ax.set_xlabel("Average turnout 2015-2023 (%)")
@@ -45,7 +54,15 @@ for canton in order:
 
 # plot it in the boxplot
 fig, ax = plt.subplots(figsize=(9, 9))
-ax.boxplot(groups, tick_labels=order, orientation="horizontal")
+boxes = ax.boxplot(groups, tick_labels=order, orientation="horizontal",
+                   patch_artist=True, medianprops={"color": DARK_GREY})
+
+# fill the boxes: Schaffhausen yellow, all other cantons light blue
+for box, canton in zip(boxes["boxes"], order):
+    if canton == "Schaffhausen":
+        box.set_facecolor(YELLOW)
+    else:
+        box.set_facecolor(LIGHT_BLUE)
 ax.set_xlabel("Average turnout 2015-2023 (%)")
 ax.set_title("Voter turnout by canton")
 fig.savefig(PATH + "figures/boxplot_turnout_canton.png",
@@ -56,9 +73,12 @@ plt.show()
 sh = data[data["canton"] == "Schaffhausen"]["turnout"]
 rest = data[data["canton"] != "Schaffhausen"]["turnout"].dropna()
 
+# the same bins (1 percentage point wide) for both groups, so the bars are comparable
+bins = np.arange(30, 80, 1)
+
 fig, ax = plt.subplots(figsize=(8, 5))
-ax.hist(rest, bins=40, edgecolor="white", label="Other cantons")
-ax.hist(sh, bins=10, edgecolor="white", color="orange",
+ax.hist(rest, bins=bins, edgecolor="white", color=BLUE, label="Other cantons")
+ax.hist(sh, bins=bins, edgecolor=BLACK, color=YELLOW,
         label="Schaffhausen (compulsory voting)")
 ax.set_xlabel("Average turnout 2015-2023 (%)")
 ax.set_ylabel("Number of municipalities")
@@ -78,7 +98,7 @@ fig, axes = plt.subplots(nrows=2, ncols=5, figsize=(16, 6))
 axes = axes.flatten()
 
 for i, var in enumerate(variables):
-    axes[i].hist(data[var].dropna(), bins=40, edgecolor="white")
+    axes[i].hist(data[var].dropna(), bins=40, edgecolor="white", color=BLUE)
     axes[i].set_title(var)
 
 fig.suptitle("Distributions of the explanatory variables")
@@ -107,9 +127,9 @@ fig, axes = plt.subplots(nrows=2, ncols=5, figsize=(18, 7), sharey=True)
 axes = axes.flatten()
 for i, var in enumerate(variables):
     axes[i].scatter(rest[var], rest["turnout"], s=5,
-                    alpha=0.3, label="Other cantons")
-    axes[i].scatter(sh[var], sh["turnout"], s=8,
-                    color="orange", label="Schaffhausen")
+                    alpha=0.3, color=BLUE, label="Other cantons")
+    axes[i].scatter(sh[var], sh["turnout"], s=14, color=YELLOW,
+                    edgecolors=BLACK, linewidths=0.6, label="Schaffhausen")
     axes[i].set_xlabel(var)
 axes[0].set_ylabel("Average turnout (%)")
 axes[5].set_ylabel("Average turnout (%)")
@@ -125,7 +145,9 @@ corr_variables = ["turnout"] + variables
 corr = data[corr_variables].corr()
 
 fig, ax = plt.subplots(figsize=(10, 8))
-im = ax.imshow(corr, cmap="RdBu_r", vmin=-1, vmax=1)
+# blue = negative, light grey = 0, red = positive (same blue and red as the map)
+atlas_cmap = LinearSegmentedColormap.from_list("atlas", [BLUE, "#f2f2f2", RED])
+im = ax.imshow(corr, cmap=atlas_cmap, vmin=-1, vmax=1)
 
 ax.set_xticks(range(len(corr_variables)))
 ax.set_xticklabels(corr_variables, rotation=45, ha="right")
