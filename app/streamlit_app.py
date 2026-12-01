@@ -41,7 +41,9 @@ def overview() -> None:
                 "tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, "
                 "quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat."
             )
-            st.page_link(swiss_page, label="Explore Switzerland", icon=":material/arrow_forward:")
+            st.page_link(
+                swiss_page, label="Explore Switzerland", icon=":material/arrow_forward:"
+            )
         with chart:
             show_placeholder("Chart for Switzerland")
 
@@ -57,7 +59,9 @@ def overview() -> None:
                 "eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt "
                 "in culpa qui officia deserunt mollit anim id est laborum."
             )
-            st.page_link(zurich_page, label="Explore Zurich", icon=":material/arrow_forward:")
+            st.page_link(
+                zurich_page, label="Explore Zurich", icon=":material/arrow_forward:"
+            )
 
 
 def region(name: str, *, zurich_only: bool = False) -> None:
@@ -93,7 +97,9 @@ def region(name: str, *, zurich_only: bool = False) -> None:
         ),
     ):
         with st.container(border=True):
-            chart, explanation = st.columns([1, 2], gap="medium", vertical_alignment="center")
+            chart, explanation = st.columns(
+                [1, 2], gap="medium", vertical_alignment="center"
+            )
             with chart:
                 show_placeholder(f"Chart · {title}")
             with explanation:
