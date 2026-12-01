@@ -9,6 +9,10 @@ import statsmodels.formula.api as smf
 
 PATH = "../../"
 
+# Colors that match the map in our app
+BLUE = "#1466ae"
+DARK_GREY = "#333333"
+
 data = pd.read_csv(PATH + "data/clean_data/regression_data.csv")
 
 # %%
@@ -34,6 +38,34 @@ with open(PATH + "data/results/model1_summary.txt", "w") as f:
 
 print(model1.summary())
 
+
+
+# %%
+# Save the full regression output of model 1 for the app and the report
+ci = model1.conf_int()   # 95% confidence interval: column 0 = lower, column 1 = upper
+
+coef_table = pd.DataFrame({
+    "coef": model1.params,
+    "std_err": model1.bse,
+    "t": model1.tvalues,
+    "p_value": model1.pvalues,
+    "ci_lower": ci[0],
+    "ci_upper": ci[1],
+})
+coef_table.to_csv(PATH + "data/results/model1_coefficients.csv")
+
+model_stats = pd.Series({
+    "R-squared": model1.rsquared,
+    "Adj. R-squared": model1.rsquared_adj,
+    "F-statistic": model1.fvalue,
+    "Prob (F-statistic)": model1.f_pvalue,
+    "Observations": model1.nobs,
+    "AIC": model1.aic,
+    "BIC": model1.bic,
+})
+model_stats.to_csv(PATH + "data/results/model1_stats.csv", header=["value"])
+
+coef_table.round(4)
 # %%
 # plot residuals of the regression model
 fig, axes = plt.subplots(2, 2, figsize=(16, 10))
@@ -49,9 +81,9 @@ cooks = influence.cooks_distance[0]               # Cook's distance
 
 # Residuls vs Fitted -> linearity
 ax = axes[0, 0]
-ax.scatter(fitted, resid, s=8, alpha=0.4)
+ax.scatter(fitted, resid, s=8, alpha=0.4, color=BLUE)
 smooth = lowess(resid, fitted)
-ax.plot(smooth[:, 0], smooth[:, 1], color="red")
+ax.plot(smooth[:, 0], smooth[:, 1], color=DARK_GREY)
 ax.axhline(0, color="grey", linestyle="--")
 ax.set_xlabel("Fitted values")
 ax.set_ylabel("Residuals")
@@ -66,18 +98,18 @@ ax.set_title("Normal Q-Q")
 # Scale-Location plot -> equal variance of residuals
 ax = axes[1, 0]
 sqrt_std_resid = np.sqrt(np.abs(std_resid))
-ax.scatter(fitted, sqrt_std_resid, s=8, alpha=0.4)
+ax.scatter(fitted, sqrt_std_resid, s=8, alpha=0.4, color=BLUE)
 smooth = lowess(sqrt_std_resid, fitted)
-ax.plot(smooth[:, 0], smooth[:, 1], color="red")
+ax.plot(smooth[:, 0], smooth[:, 1], color=DARK_GREY)
 ax.set_xlabel("Fitted values")
 ax.set_ylabel("√|Standardized residuals|")
 ax.set_title("Scale-Location")
 
 # cooks distance plot -> influential observations
 ax = axes[1, 1]
-ax.scatter(leverage, std_resid, s=8, alpha=0.4)
+ax.scatter(leverage, std_resid, s=8, alpha=0.4, color=BLUE)
 smooth = lowess(std_resid, leverage)
-ax.plot(smooth[:, 0], smooth[:, 1], color="red")
+ax.plot(smooth[:, 0], smooth[:, 1], color=DARK_GREY)
 ax.axhline(0, color="grey", linestyle="--")
 ax.set_xlabel("Leverage")
 ax.set_ylabel("Standardized residuals")
