@@ -1,6 +1,7 @@
 import streamlit as st
 
 from municipality_map import render_municipality_map
+from swiss_findings import render_swiss_findings
 
 
 def show_placeholder(label: str) -> None:
@@ -63,6 +64,11 @@ def overview() -> None:
 def region(name: str, *, zurich_only: bool = False) -> None:
     st.title(name)
     render_municipality_map(zurich_only=zurich_only)
+
+    # Switzerland: EDA and regression results (see swiss_findings.py)
+    if not zurich_only:
+        render_swiss_findings()
+        return
 
     st.header("Findings")
     for title, description, placeholder in (
