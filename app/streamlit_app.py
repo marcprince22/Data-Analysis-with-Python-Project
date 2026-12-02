@@ -34,7 +34,9 @@ def overview() -> None:
     st.space("small")
 
     with st.container(border=True):
-        summary, chart = st.columns([3, 2], gap="medium", vertical_alignment="center")
+        chart, summary = st.columns([1, 6], gap="small", vertical_alignment="center")
+        with chart:
+            st.image("app/images/flag_switzerland.png", width=140)
         with summary:
             st.subheader("Switzerland")
             st.write(
@@ -46,13 +48,11 @@ def overview() -> None:
             st.page_link(
                 swiss_page, label="Explore Switzerland", icon=":material/arrow_forward:"
             )
-        with chart:
-            show_placeholder("Chart for Switzerland")
 
     with st.container(border=True):
-        chart, summary = st.columns([2, 3], gap="medium", vertical_alignment="center")
+        chart, summary = st.columns([1, 6], gap="small", vertical_alignment="center")
         with chart:
-            show_placeholder("Chart for Zurich")
+            st.image("app/images/flag_zurich.png", width=140)
         with summary:
             st.subheader("Zurich")
             st.write(
@@ -132,6 +132,30 @@ def data_sources() -> None:
     )
     with st.container(border=True):
         st.subheader("Data sources")
+        st.markdown(
+            "- **Socioeconomic factors:** Federal Statistical Office (BFS), Regionalporträts 2021: "
+            "Kennzahlen aller Gemeinden "
+            "([opendata.swiss](https://opendata.swiss/de/dataset/regionalportrats-2021-kennzahlen-aller-gemeinden))\n"
+            "- **Education:** Federal Statistical Office (BFS), Bildungsstand – Geodaten, 2023 "
+            "([data.geo.admin.ch](https://data.geo.admin.ch/browser/index.html#/collections/ch.bfs.bildungsstand))\n"
+            "- **Income:** Federal Tax Administration (ESTV), income distribution 2015 "
+            "([estv.admin.ch](https://www.estv2.admin.ch/d/dokumentation/zahlen_fakten/karten/dbst/2015/grafiken_2015.php))\n"
+            "- **Municipality mergers:** Federal Statistical Office (BFS), municipality correspondence tables"
+        )
+
+    with st.container(border=True):
+        st.subheader("Download our data")
+        st.write(
+            "The cleaned data we used for the regression for Switzerland: one row per municipality "
+            "(municipalities of 2026), with the average turnout 2015-2023 and the socioeconomic factors."
+        )
+        with open("data/clean_data/regression_data.csv") as file:
+            st.download_button(
+                "Download regression data (CSV)",
+                data=file.read(),
+                file_name="regression_data.csv",
+                mime="text/csv",
+            )
 
 
 st.set_page_config(page_title="Municipality Atlas", layout="wide")

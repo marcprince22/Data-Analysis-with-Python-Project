@@ -3,15 +3,15 @@ from math import expm1, log1p
 from pathlib import Path
 
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
+import pydeck as pdk
 import streamlit as st
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 YEAR = 2019
 ZURICH_CANTON = 1
 MAP_HEIGHT = 670
-YEAR_CONTROLS_HEIGHT = 155
+ZURICH_MAP_HEIGHT = 460
+PLAY_INTERVAL_MS = 1000
 
 # Labels, display units and precision for each mapped indicator.
 INDICATORS = {
@@ -35,11 +35,6 @@ ZURICH_INDICATORS = {
 MAP_GRADIENT = ("#ffe46b", "#b71932")
 MISSING_COLOR = (145, 151, 160)
 
-map_click = st.components.v2.component(
-    "map_click",
-    js=Path(__file__).with_name("map_click.mjs").read_text(encoding="utf-8"),
-)
-
 
 @st.cache_data
 def load_swiss_indicators() -> pd.DataFrame:
@@ -50,9 +45,13 @@ def load_swiss_indicators() -> pd.DataFrame:
         low_memory=False,
     )
     votes = votes.loc[
-        votes["Jahr"].eq(YEAR) & votes["Geografietyp"].eq("Gemeinde") & votes["Sonderfall"].eq(False)
+        votes["Jahr"].eq(YEAR)
+        & votes["Geografietyp"].eq("Gemeinde")
+        & votes["Sonderfall"].eq(False)
     ].copy()
-    votes["Beteiligung in %"] = pd.to_numeric(votes["Beteiligung in %"], errors="coerce")
+    votes["Beteiligung in %"] = pd.to_numeric(
+        votes["Beteiligung in %"], errors="coerce"
+    )
     turnout = votes.groupby("GDENR")["Beteiligung in %"].agg(
         turnout_2019="mean", n_votes_2019="count"
     )
@@ -66,13 +65,17 @@ def load_zurich_panel() -> pd.DataFrame:
 
 
 @st.cache_data
-def load_municipal_features() -> list[dict]:
-    with (DATA_DIR / "raw_data/app_data/municipalities_api_50m.geojson").open(encoding="utf-8") as file:
+def load_municipal_features(*, zurich_only: bool) -> list[dict]:
+    with (DATA_DIR / "raw_data/app_data/municipalities_api_50m.geojson").open(
+        encoding="utf-8"
+    ) as file:
         features = json.load(file)["features"]
 
     return [
-        feature for feature in features
+        feature
+        for feature in features
         if feature["properties"].get("kantonsnummer") is not None
+        and (not zurich_only or feature["properties"]["kantonsnummer"] == ZURICH_CANTON)
     ]
 
 
@@ -86,8 +89,13 @@ def format_value(value: float, unit: str, digits: int) -> str:
 
 
 def show_legend(
-    low: float, high: float, unit: str, digits: int, *,
-    logarithmic: bool, has_missing: bool,
+    low: float,
+    high: float,
+    unit: str,
+    digits: int,
+    *,
+    logarithmic: bool,
+    has_missing: bool,
 ) -> None:
     start, end = MAP_GRADIENT
     inverse = expm1 if logarithmic else float
@@ -100,42 +108,32 @@ def show_legend(
         '<div aria-label="Colour legend">'
         f'<div style="height:.65rem;border-radius:.25rem;background:linear-gradient(90deg,{start},{end})"></div>'
         f'<div style="display:flex;justify-content:space-between;font-size:.8rem">{ticks}</div>'
-        '</div>'
+        "</div>"
     )
-    st.caption(f"{unit} · logarithmic colour scale" if logarithmic else f"{unit} · linear colour scale")
+    st.caption(
+        f"{unit} · logarithmic colour scale"
+        if logarithmic
+        else f"{unit} · linear colour scale"
+    )
     if has_missing:
         st.caption("Grey indicates missing data.")
 
 
-@st.fragment
 def render_municipality_profile(
-    chart_key: str, municipalities: pd.DataFrame, variable: str, labels: dict,
-    year: int, panel: pd.DataFrame | None, years: list[int],
+    municipalities: pd.DataFrame,
+    selected_id: int | None,
+    variable: str,
+    labels: dict,
+    year: int,
+    *,
+    swiss_snapshot: bool,
 ) -> None:
-    selection_key = f"{chart_key}_municipality"
-    selected_id = st.session_state.get(selection_key)
-    result = map_click(
-        key=f"{chart_key}_click",
-        data={
-            "chartKey": chart_key,
-            "selectedId": selected_id,
-            "variable": variable,
-            "timeline": panel is not None,
-        },
-        default={"municipality": selected_id, "year": year},
-        on_municipality_change=lambda: None,
-        on_year_change=lambda: None,
-    )
-    if result.municipality in municipalities.index:
-        selected_id = result.municipality
-        st.session_state[selection_key] = selected_id
-    if panel is not None:
-        if result.year in years:
-            year = result.year
-        st.session_state[f"{chart_key}_year"] = year
-        municipalities = municipalities.join(panel.loc[year])
-
-    with st.container(border=True, height=MAP_HEIGHT):
+    with st.container(
+        border=True,
+        height=MAP_HEIGHT if swiss_snapshot else "content",
+        key=None if swiss_snapshot else "zurich-profile",
+        gap="small" if swiss_snapshot else "xxsmall",
+    ):
         st.subheader("Municipality profile")
         if selected_id is None:
             st.write("Click a municipality on the map.")
@@ -147,20 +145,26 @@ def render_municipality_profile(
         label, unit, digits = labels[variable]
         st.metric(f"{label} {year}", format_value(row[variable], unit, digits))
         st.markdown(f"**Indicators for {year}**")
-        if panel is None:
+        if swiss_snapshot:
             st.write(f"Population: **{format_value(row['population'], '', 0)}**")
         for field, (label, unit, digits) in labels.items():
             if field != variable:
                 st.write(f"{label}: **{format_value(row[field], unit, digits)}**")
-        if panel is None:
+        if swiss_snapshot:
             st.caption("Population density uses 2019 population and 2016 land area.")
             count = row["n_votes_2019"]
-            st.caption(f"Turnout is based on {0 if pd.isna(count) else int(count)} of the 3 federal votes.")
+            st.caption(
+                f"Turnout is based on {0 if pd.isna(count) else int(count)} of the 3 federal votes."
+            )
 
 
 def map_colors(values: pd.Series, transform, low: float, high: float) -> list[float]:
     span = high - low
-    colors = (values.map(transform, na_action="ignore") - low) / span if span else values.where(values.isna(), 0.5)
+    colors = (
+        (values.map(transform, na_action="ignore") - low) / span
+        if span
+        else values.where(values.isna(), 0.5)
+    )
     return colors.fillna(-1).tolist()
 
 
@@ -169,10 +173,14 @@ def consecutive_years(values: pd.Series) -> list[int]:
     if not years:
         return []
     # Pick the longest annual run, favouring the more recent one in a tie.
-    starts = [0, *[
-        i for i, (previous, current) in enumerate(zip(years, years[1:]), start=1)
-        if current != previous + 1
-    ]]
+    starts = [
+        0,
+        *[
+            i
+            for i, (previous, current) in enumerate(zip(years, years[1:]), start=1)
+            if current != previous + 1
+        ],
+    ]
     start, end = max(
         zip(starts, [*starts[1:], len(years)]),
         key=lambda run: (run[1] - run[0], run[1]),
@@ -180,160 +188,358 @@ def consecutive_years(values: pd.Series) -> list[int]:
     return years[start:end]
 
 
-def add_year_controls(fig: go.Figure, frames: list[go.Frame], years: list[int], year: int) -> None:
-    fig.frames = frames
-    jump = dict(mode="immediate", frame=dict(duration=0, redraw=True), transition=dict(duration=0))
-    fig.update_layout(
-        margin=dict(l=0, r=0, t=0, b=YEAR_CONTROLS_HEIGHT),
-        sliders=[dict(
-            active=years.index(year), x=0, len=1, y=0, yanchor="top", pad=dict(t=12),
-            currentvalue=dict(prefix="Year: ", font=dict(size=14)), transition=dict(duration=0),
-            steps=[
-                dict(label=str(value), method="animate", args=[[str(value)], jump])
-                for value in years
-            ],
-        )],
-        updatemenus=[dict(
-            type="buttons", direction="right", showactive=False,
-            x=0, xanchor="left", y=0, yanchor="top", pad=dict(t=105), font=dict(size=13),
-            buttons=[
-                dict(label="▶ Play", method="animate", args=[None, dict(
-                    mode="immediate", fromcurrent=True,
-                    frame=dict(duration=500, redraw=True), transition=dict(duration=0),
-                )]),
-                dict(label="❚❚ Pause", method="animate", args=[[], jump]),
-            ],
-        )],
+def reset_year_scrubber(scope: str) -> None:
+    state = st.session_state
+    key = f"{scope}_scrubber_revision"
+    state[key] = state.get(key, 0) + 1
+    state.pop(f"{scope}_scrubber_anchor", None)
+
+
+def current_year(scope: str, years: list[int]) -> int:
+    year_key = f"{scope}_year"
+    previous = st.session_state.get(year_key, YEAR)
+    year = min(years, key=lambda candidate: abs(candidate - previous))
+    st.session_state[year_key] = year
+    return year
+
+
+def show_live_year_scrubber(
+    scope: str,
+    variable: str,
+    years: list[int],
+    year: int,
+    *,
+    playing: bool,
+) -> None:
+    state = st.session_state
+    revision = state.get(f"{scope}_scrubber_revision", 0)
+    chart_key = f"{scope}_{variable}_scrub_{revision}"
+    anchor = state.setdefault(f"{scope}_scrubber_anchor", year)
+    last_year = years[-1]
+    range_event = "[event.target.name === 'timeline_year']"
+    slider = {
+        "name": "timeline_year",
+        "value": anchor,
+        "bind": {
+            "input": "range",
+            "min": years[0],
+            "max": last_year,
+            "step": 1,
+            "name": "Timeline",
+        },
+    }
+    signals = []
+    finished = "false"
+    if playing:
+        # Vega keeps the native range input and runs the timer in the browser.
+        # Hold playback while the pointer is down, even outside the slider track.
+        signals = [
+            {
+                "name": "dragging",
+                "value": False,
+                "on": [
+                    {"events": f"window:pointerdown{range_event}", "update": "true"},
+                    {
+                        "events": "window:pointerup, window:pointercancel, window:blur",
+                        "update": "false",
+                    },
+                ],
+            },
+            {
+                "name": "last_interaction",
+                "init": "now()",
+                "on": [
+                    {"events": {"signal": "dragging"}, "update": "now()"},
+                    {"events": f"window:keydown{range_event}", "update": "now()"},
+                ],
+            },
+            {
+                "name": "playback_tick",
+                "init": "now()",
+                "on": [
+                    {
+                        "events": {"type": "timer", "throttle": 40},
+                        "update": f"!dragging && now() - max(last_interaction, playback_tick) >= {PLAY_INTERVAL_MS}"
+                        " ? now() : playback_tick",
+                    }
+                ],
+            },
+        ]
+        slider["on"] = [
+            {
+                "events": {"signal": "playback_tick"},
+                "update": f"min(timeline_year + 1, {last_year})",
+            }
+        ]
+        finished = f"!dragging && timeline_year === {last_year}"
+
+    spec = {
+        "$schema": "https://vega.github.io/schema/vega/v6.json",
+        "height": 1,
+        "padding": {"bottom": 0},
+        # The Streamlit chart widget registers the Vega signal as a selection.
+        "params": [
+            {"name": "scrub_year", "select": {"type": "point", "fields": ["year"]}}
+        ],
+        "signals": [
+            *signals,
+            slider,
+            {
+                "name": "scrub_year",
+                "update": f"{{year: [timeline_year], finished: [{finished}]}}",
+            },
+        ],
+    }
+
+    def select_year() -> None:
+        selection = state[chart_key].selection.get("scrub_year", {})
+        selected_years = selection.get("year", [])
+        if selected_years and selected_years[-1] in years:
+            state[f"{scope}_year"] = selected_years[-1]
+        if playing and selection.get("finished") == [True]:
+            state[f"{scope}_playing"] = False
+            reset_year_scrubber(scope)
+
+    st.html("""
+    <style>
+    .st-key-atlas-year-slider .vega-bind label {
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+        width: 100%;
+    }
+    .st-key-atlas-year-slider input[type="range"] {
+        flex: 1;
+        min-width: 0;
+        accent-color: #ff4b4b;
+    }
+    </style>
+    """)
+    with st.container(key="atlas-year-slider"):
+        st.vega_lite_chart(
+            spec=spec,
+            key=chart_key,
+            width="stretch",
+            on_select=select_year,
+            selection_mode="scrub_year",
+        )
+
+
+def show_year_controls(scope: str, variable: str, years: list[int], year: int) -> None:
+    state = st.session_state
+    year_key = f"{scope}_year"
+    playing_key = f"{scope}_playing"
+    playing = state.get(playing_key, False)
+    input_key = f"{scope}_{variable}_year_input"
+
+    def enter_year() -> None:
+        state[year_key] = state[input_key]
+        reset_year_scrubber(scope)
+
+    def toggle_playback() -> None:
+        if not playing and state[year_key] == years[-1]:
+            state[year_key] = years[0]
+        state[playing_key] = not playing
+        reset_year_scrubber(scope)
+
+    if len(years) > 1:
+        show_live_year_scrubber(scope, variable, years, year, playing=playing)
+    with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
+        if len(years) > 1:
+            if state.get(input_key) != year:
+                state[input_key] = year
+            st.number_input(
+                "Year",
+                min_value=years[0],
+                max_value=years[-1],
+                step=1,
+                width=110,
+                key=input_key,
+                on_change=enter_year,
+            )
+        else:
+            st.caption(f"Year: {year}")
+        st.button(
+            "❚❚ Pause" if playing else "▶ Play",
+            key=f"{scope}_playback",
+            disabled=len(years) < 2,
+            on_click=toggle_playback,
+        )
+
+
+def show_pydeck_map(
+    features: list[dict],
+    municipalities: pd.DataFrame,
+    scope: str,
+    variable: str,
+    year: int,
+) -> int | None:
+    start, end = (bytes.fromhex(colour.lstrip("#")) for colour in MAP_GRADIENT)
+    paint = municipalities[["color_value", "display_value"]].to_dict("index")
+    feature_data = []
+    for feature in features:
+        props = feature["properties"]
+        number = props["bfs_nummer"]
+        color = paint[number]["color_value"]
+        rgb = (
+            MISSING_COLOR
+            if color == -1
+            else [round(a + (b - a) * color) for a, b in zip(start, end)]
+        )
+        feature_data.append(
+            {
+                **feature,
+                "properties": {
+                    **props,
+                    "fill": list(rgb),
+                    "display_value": paint[number]["display_value"],
+                },
+            }
+        )
+
+    # pydeck needs quoted strings for literal values such as the line width unit.
+    layer = pdk.Layer(
+        "GeoJsonLayer",
+        feature_data,
+        id="municipalities",
+        pickable=True,
+        get_fill_color="properties.fill",
+        update_triggers={"getFillColor": [variable, year]},
+        get_line_color=[99, 122, 141, 230],
+        get_line_width=0.75,
+        line_width_units="'pixels'",
+        line_width_min_pixels=0.75,
     )
+    view = (
+        pdk.ViewState(longitude=8.67, latitude=47.427, zoom=7.75)
+        if scope == "zuerich"
+        else pdk.ViewState(longitude=8.2, latitude=46.86, zoom=6.35)
+    )
+    deck = pdk.Deck(
+        layers=[layer],
+        initial_view_state=view,
+        map_provider=None,
+        tooltip={"text": "{name}\n{display_value}"},
+    )
+    event = st.pydeck_chart(
+        deck,
+        height="stretch" if scope == "zuerich" else MAP_HEIGHT,
+        key=f"{scope}_pydeck_selection",
+        on_select="rerun",
+        selection_mode="single-object",
+    )
+    selection = event.selection.objects.get("municipalities", [])
+    return int(selection[0]["properties"]["bfs_nummer"]) if selection else None
 
 
 def render_municipality_map(*, zurich_only: bool) -> None:
     try:
-        features = load_municipal_features()
+        features = load_municipal_features(zurich_only=zurich_only)
         panel = load_zurich_panel() if zurich_only else None
         indicators = panel if panel is not None else load_swiss_indicators()
     except FileNotFoundError as error:
         missing_file = Path(error.filename).name if error.filename else "unknown"
-        st.error(f"The map could not load because a project file is missing: {missing_file}")
+        st.error(
+            f"The map could not load because a project file is missing: {missing_file}"
+        )
         return
 
     scope = "zuerich" if zurich_only else "schweiz"
     labels = ZURICH_INDICATORS if zurich_only else INDICATORS
+    st.fragment(render_map)(
+        features, indicators, scope, labels, zurich_only=zurich_only
+    )
+
+
+def render_map(
+    features: list[dict],
+    indicators: pd.DataFrame,
+    scope: str,
+    labels: dict,
+    *,
+    zurich_only: bool,
+) -> None:
     variable = st.selectbox(
-        "Indicator" if zurich_only else f"Indicator for {YEAR}", options=list(labels),
-        format_func=lambda field: labels[field][0], key=f"{scope}_indicator",
+        "Indicator" if zurich_only else f"Indicator for {YEAR}",
+        options=list(labels),
+        format_func=lambda field: labels[field][0],
+        key=f"{scope}_indicator",
         width=390,
+        on_change=reset_year_scrubber if zurich_only else None,
+        args=(scope,) if zurich_only else None,
     )
     _, unit, digits = labels[variable]
     values = indicators[variable]
     is_density = variable == "population_density"
-    chart_key = f"{scope}_plotly_map"
-
+    municipalities = (
+        pd.DataFrame(feature["properties"] for feature in features)
+        .drop_duplicates(subset="bfs_nummer")
+        .set_index("bfs_nummer")
+    )
     if zurich_only:
-        features = [
-            feature for feature in features
-            if feature["properties"]["kantonsnummer"] == ZURICH_CANTON
-        ]
-    municipalities = pd.DataFrame(
-        feature["properties"] for feature in features
-    ).drop_duplicates(subset="bfs_nummer").set_index("bfs_nummer")
-    if panel is None:
-        municipalities = municipalities.join(indicators)
-        local_values = municipalities[variable]
-        years = []
-        year = YEAR
-    else:
-        municipalities["canton"] = "Zurich"
         years = consecutive_years(values)
         if not years:
             st.info("No annual data are available for this indicator.")
             return
-        last_year = st.session_state.get(f"{chart_key}_year", YEAR)
-        year = min(years, key=lambda candidate: abs(candidate - last_year))
-        local_values = panel.loc[year, variable].reindex(municipalities.index)
+        year = current_year(scope, years)
+        municipalities["canton"] = "Zurich"
+        municipalities = municipalities.join(indicators.loc[year])
         values = values[values.index.get_level_values("year").isin(years)]
+        has_missing = values.isna().any() or len(values) < len(municipalities) * len(
+            years
+        )
+    else:
+        municipalities = municipalities.join(indicators)
+        year = YEAR
+        has_missing = municipalities[variable].isna().any()
 
+    local_values = municipalities[variable]
     # Fix the scale across the entire period, so colours remain comparable between years.
     transform = log1p if is_density else float
     valid = values.dropna()
     low = 0.0 if is_density or valid.empty else transform(valid.min())
     high = low if valid.empty else transform(valid.max())
-    missing = f"rgb{MISSING_COLOR}"
-    start_color, end_color = MAP_GRADIENT
-    scale = [(0, missing), (0.5, missing), (0.5, start_color), (1, end_color)]
     municipalities["color_value"] = map_colors(local_values, transform, low, high)
-    municipalities["display_value"] = [format_value(value, unit, digits) for value in local_values]
+    municipalities["display_value"] = [
+        format_value(value, unit, digits) for value in local_values
+    ]
 
-    fig = px.choropleth(
-        municipalities,
-        geojson={"type": "FeatureCollection", "features": features},
-        locations=municipalities.index,
-        featureidkey="properties.bfs_nummer",
-        hover_name="name",
-        custom_data=[municipalities.index, "display_value"],
-        color="color_value",
-        color_continuous_scale=scale,
-        range_color=(-1, 1),
-        basemap_visible=False,
-    )
-    transparent = "rgba(0, 0, 0, 0)"
-    longitude, latitude = (
-        ([7.873, 9.387], [46.98, 47.82]) if zurich_only else ([5.12, 11.28], [45.15, 48.60])
-    )
-    fig.update_geos(
-        bgcolor=transparent, projection_type="mercator",
-        lonaxis_range=longitude, lataxis_range=latitude,
-    )
-    fig.update_layout(
-        paper_bgcolor=transparent,
-        plot_bgcolor=transparent,
-        coloraxis_showscale=False,
-        clickmode="event",
-        dragmode="pan",
-        uirevision=scope,
-        margin=dict(l=0, r=0, t=0, b=0),
-    )
-    fig.update_traces(
-        marker_line_color="rgba(99, 122, 141, 0.9)",
-        marker_line_width=0.75,
-        hovertemplate="<b>%{hovertext}</b><br>%{customdata[1]}<extra></extra>",
-    )
-
-    has_missing = -1 in municipalities["color_value"].array
-    if panel is not None:
-        frames = []
-        municipality_ids = municipalities.index.tolist()
-        for frame_year in years:
-            frame_values = panel.loc[frame_year, variable].reindex(municipalities.index)
-            frame_colors = map_colors(frame_values, transform, low, high)
-            has_missing = has_missing or -1 in frame_colors
-            frames.append(go.Frame(
-                name=str(frame_year), traces=[0],
-                data=[go.Choropleth(
-                    z=frame_colors,
-                    customdata=[
-                        [number, format_value(value, unit, digits)]
-                        for number, value in zip(municipality_ids, frame_values)
-                    ],
-                )],
-            ))
-        add_year_controls(fig, frames, years, year)
-
+    chart_key = f"{scope}_map"
+    selection_key = f"{chart_key}_municipality"
+    selected_id = st.session_state.get(selection_key)
     map_column, details = st.columns([2, 1], gap="medium")
     with map_column:
-        with st.container(key=chart_key):
-            st.plotly_chart(
-                fig, height=MAP_HEIGHT + (YEAR_CONTROLS_HEIGHT if zurich_only else 0),
-                config={"displayModeBar": False, "scrollZoom": True},
+        with st.container(
+            key=chart_key, height=ZURICH_MAP_HEIGHT if zurich_only else "content"
+        ):
+            clicked_id = show_pydeck_map(
+                features, municipalities, scope, variable, year
             )
+        if clicked_id in municipalities.index:
+            selected_id = clicked_id
+            st.session_state[selection_key] = selected_id
+        if zurich_only:
+            show_year_controls(scope, variable, years, year)
         show_legend(
-            low, high, unit, 0 if is_density else digits,
+            low,
+            high,
+            unit,
+            0 if is_density else digits,
             logarithmic=is_density,
             has_missing=has_missing,
         )
         if zurich_only:
-            st.caption("The colour scale is fixed across the years shown. Municipal boundaries are from 2026.")
+            st.caption(
+                "The colour scale is fixed across the years shown. Municipal boundaries are from 2026."
+            )
         elif is_density:
             st.caption("Population density uses 2019 population and 2016 land area.")
     with details:
-        render_municipality_profile(chart_key, municipalities, variable, labels, year, panel, years)
+        render_municipality_profile(
+            municipalities,
+            selected_id,
+            variable,
+            labels,
+            year,
+            swiss_snapshot=not zurich_only,
+        )
