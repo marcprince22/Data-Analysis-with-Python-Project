@@ -23,6 +23,9 @@ MUNICIPALITY_FILE = PROJECT_ROOT / "figures" / "zh_municipality_effects.csv"
 MUNICIPALITY_PLOT_FILE = PROJECT_ROOT / "figures" / "zh_municipality_effects.png"
 MUNICIPALITY_MAP_FILE = PROJECT_ROOT / "figures" / "zh_municipality_effects_map.png"
 INCOME_PLOT_FILE = PROJECT_ROOT / "figures" / "zh_income_pooled_vs_within.png"
+TURNOUT_HIST_FILE = PROJECT_ROOT / "figures" / "zh_turnout_distribution.png"
+MODEL_TABLE_FILE = PROJECT_ROOT / "data" / "results" / "zh_model3_coefficients.csv"
+MODEL_STATS_FILE = PROJECT_ROOT / "data" / "results" / "zh_model3_stats.csv"
 
 
 def main():
@@ -47,6 +50,51 @@ def main():
         "old_age_ratio",
         "log_population_density",
     ]
+
+    model_table = model3.summary2().tables[1].loc[factors]
+    model_table = model_table.rename(
+        columns={
+            "Coef.": "coef",
+            "Std.Err.": "std_err",
+            "z": "z",
+            "P>|z|": "p_value",
+            "[0.025": "ci_lower",
+            "0.975]": "ci_upper",
+        }
+    )
+
+    model_fe_only = smf.ols("turnout ~ C(GDENR) + C(year)", data=df).fit()
+    within_r2 = (model3.rsquared - model_fe_only.rsquared) / (1 - model_fe_only.rsquared)
+
+    f_test = model3.f_test(
+        "foreigner_rate = 0, social_assistance_rate = 0, unemployment_rate = 0, "
+        "log_median_income = 0, old_age_ratio = 0, log_population_density = 0"
+    )
+
+    model_stats = pd.DataFrame(
+        {
+            "statistic": [
+                "R-squared",
+                "Adj. R-squared",
+                "Within R-squared",
+                "F-statistic (six factors)",
+                "Prob (F-statistic)",
+                "Observations",
+                "Municipalities",
+                "Years",
+            ],
+            "value": [
+                model3.rsquared,
+                model3.rsquared_adj,
+                within_r2,
+                float(f_test.fvalue),
+                float(f_test.pvalue),
+                model3.nobs,
+                df["GDENR"].nunique(),
+                df["year"].nunique(),
+            ],
+        }
+    )
 
     within = df[factors] - df.groupby("GDENR")[factors].transform("mean")
     within = within - within.groupby(df["year"]).transform("mean")
@@ -221,10 +269,22 @@ def main():
         intercept_within + slope_within * df["income_within"],
         color="red",
     )
-    ax5[1].set_title("Within (Gemeinde and year means removed)")
+    ax5[1].set_title("Two-way fixed effects")
     ax5[1].set_xlabel("Log median income (within)")
     ax5[1].set_ylabel("Turnout (within)")
 
+    panel = pd.read_csv(INPUT_FILE)
+    panel = panel[(panel["year"] >= 2011) & (panel["year"] <= 2022)]
+    mean_turnout = panel.groupby("GDENR")["turnout"].mean()
+
+    fig6, ax6 = plt.subplots(figsize=(8, 4))
+    ax6.hist(mean_turnout, bins=20)
+    ax6.set_xlabel("Average turnout 2011–2022 (%)")
+    ax6.set_ylabel("Number of municipalities")
+    ax6.set_title("Turnout in Zurich municipalities")
+
+    model_table.to_csv(MODEL_TABLE_FILE)
+    model_stats.to_csv(MODEL_STATS_FILE, index=False)
     vif.round(2).to_csv(VIF_FILE, index=False)
     tests.round(3).to_csv(TESTS_FILE, index=False)
     fig.savefig(PLOT_FILE, dpi=150, bbox_inches="tight")
@@ -233,7 +293,10 @@ def main():
     fig3.savefig(MUNICIPALITY_PLOT_FILE, dpi=150, bbox_inches="tight")
     fig4.savefig(MUNICIPALITY_MAP_FILE, dpi=150, bbox_inches="tight")
     fig5.savefig(INCOME_PLOT_FILE, dpi=150, bbox_inches="tight")
+    fig6.savefig(TURNOUT_HIST_FILE, dpi=150, bbox_inches="tight")
 
+    print(model_table.round(3))
+    print(model_stats.round(3))
     print(vif.round(2))
     print("Largest Cook's distance:", round(diag["cooks"].max(), 3))
     print("Rows with Cook's distance above 1:", (diag["cooks"] > 1).sum())
@@ -243,6 +306,8 @@ def main():
     )
     print(
         "Saved",
+        MODEL_TABLE_FILE.name,
+        MODEL_STATS_FILE.name,
         VIF_FILE.name,
         TESTS_FILE.name,
         PLOT_FILE.name,
@@ -250,8 +315,9 @@ def main():
         MUNICIPALITY_FILE.name,
         MUNICIPALITY_PLOT_FILE.name,
         MUNICIPALITY_MAP_FILE.name,
-        "and",
         INCOME_PLOT_FILE.name,
+        "and",
+        TURNOUT_HIST_FILE.name,
     )
 
 
