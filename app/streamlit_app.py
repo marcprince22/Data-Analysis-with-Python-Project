@@ -2,6 +2,7 @@ import streamlit as st
 
 from municipality_map import render_municipality_map
 from swiss_findings import render_swiss_findings
+from zurich_findings import render_zurich_findings
 
 
 def show_placeholder(label: str) -> None:
@@ -77,6 +78,9 @@ def region(name: str, *, zurich_only: bool = False) -> None:
     if not zurich_only:
         render_swiss_findings()
         return
+
+    render_zurich_findings()
+    return
 
     st.header("Findings")
     for title, description, placeholder in (
