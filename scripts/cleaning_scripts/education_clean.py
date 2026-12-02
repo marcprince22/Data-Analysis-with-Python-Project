@@ -1,7 +1,7 @@
 # %%
 import pandas as pd
 
-PATH = "C:/Users/marcp/Data-Analysis-with-Python-Project/"
+PATH = "../../"
 
 # %%
 educ = pd.read_csv(

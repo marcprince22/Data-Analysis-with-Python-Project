@@ -1,7 +1,7 @@
 # %%
 import pandas as pd
 
-PATH = "C:/Users/marcp/Data-Analysis-with-Python-Project/"
+PATH = "../../"
 
 income = pd.read_excel(
     PATH + "data/raw_data/socioeconomic_factors/Einkommen.xls",
