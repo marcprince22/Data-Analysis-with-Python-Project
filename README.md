@@ -23,7 +23,7 @@ and are there differences between vote types?
 Python 3.10 or newer. 
 
 ```
-pip install -r  requirements.text
+pip install -r  requirements.txt
 
 ```
 
