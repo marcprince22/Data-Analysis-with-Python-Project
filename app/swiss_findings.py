@@ -171,3 +171,14 @@ def render_swiss_findings() -> None:
             st.image(FIGURES_DIR / "correlation_matrix.png")
 
     show_regression()
+
+    show_finding(
+        "Vote types",
+        "Does turnout depend on the type of vote?",
+        "vote_type_by_ballot_day.png",
+        "Each point is one federal vote 2015-2023. The averages per vote type are almost the same "
+        "(optional referendum 49.3%, popular initiative 49.1%, mandatory referendum 47.5%).\n\n"
+        "But votes on the **same ballot day** have almost the same turnout, no matter the type. "
+        "The ballot day explains almost all differences (R² 0.9996), the vote type almost none (R² 0.022). "
+        "People vote on all questions of a ballot day at once.",
+    )
