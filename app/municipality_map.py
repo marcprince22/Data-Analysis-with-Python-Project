@@ -11,7 +11,7 @@ YEAR = 2019
 ZURICH_CANTON = 1
 MAP_HEIGHT = 670
 ZURICH_MAP_HEIGHT = 460
-PLAY_INTERVAL_MS = 1000
+PLAY_INTERVAL_MS = 500
 
 # Labels, display units and precision for each mapped indicator.
 INDICATORS = {
@@ -156,6 +156,82 @@ def render_municipality_profile(
             st.caption(
                 f"Turnout is based on {0 if pd.isna(count) else int(count)} of the 3 federal votes."
             )
+
+
+def show_indicator_history(
+    values: pd.Series,
+    municipality_id: int | None,
+    municipality: str,
+    indicator: tuple[str, str, int],
+    years: list[int],
+    selected_year: int,
+) -> None:
+    with st.container(border=True, key="zurich-indicator-history"):
+        if municipality_id is None:
+            st.subheader("Indicator over time")
+            st.caption("Select a municipality on the map to see its time series.")
+            return
+
+        label, unit, digits = indicator
+        st.subheader(f"{municipality} · {label}")
+        local = values[values.index.get_level_values("GDENR") == municipality_id]
+        local = local.droplevel("GDENR").reindex(years)
+        if local.isna().all():
+            st.caption("No data are available for this municipality in the displayed period.")
+            return
+
+        # Start a new line segment after any missing observation.
+        data = pd.DataFrame({
+            "year": years,
+            "value": local.to_numpy(),
+            "segment": local.isna().cumsum().to_numpy(),
+            "display_value": [format_value(value, unit, digits) for value in local],
+        })
+        x = {
+            "field": "year", "type": "quantitative", "title": "Year",
+            "scale": {"domain": [years[0], years[-1]], "nice": False, "zero": False},
+            "axis": {"format": "d", "tickMinStep": 1},
+        }
+        y = {
+            "field": "value", "type": "quantitative", "title": unit,
+            "scale": {"zero": False},
+        }
+        tooltip = [
+            {"field": "year", "type": "quantitative", "title": "Year", "format": "d"},
+            {"field": "display_value", "type": "nominal", "title": label},
+        ]
+        st.vega_lite_chart(
+            spec={
+                "description": f"{label} by year in {municipality}.",
+                "data": {"name": "municipality_history"},
+                "datasets": {"municipality_history": data},
+                "params": [{"name": "map_year", "value": selected_year}],
+                "encoding": {"x": x},
+                "layer": [
+                    {
+                        "transform": [{"filter": "datum.year === map_year"}],
+                        "mark": {"type": "rule", "color": "#aab2bf", "strokeDash": [4, 4]},
+                    },
+                    {
+                        "transform": [{"filter": "isValid(datum.value)"}],
+                        "mark": {"type": "line", "point": {"filled": True, "size": 28}},
+                        "encoding": {
+                            "y": y,
+                            "detail": {"field": "segment", "type": "nominal"},
+                            "tooltip": tooltip,
+                        },
+                    },
+                    {
+                        "transform": [{"filter": "datum.year === map_year && isValid(datum.value)"}],
+                        "mark": {"type": "circle", "color": "#ff4b4b", "size": 100},
+                        "encoding": {"y": y, "tooltip": tooltip},
+                    },
+                ],
+            },
+            key="zuerich_indicator_history",
+            width="stretch",
+            height=250,
+        )
 
 
 def map_colors(values: pd.Series, transform, low: float, high: float) -> list[float]:
@@ -342,9 +418,12 @@ def show_year_controls(scope: str, variable: str, years: list[int], year: int) -
         state[playing_key] = not playing
         reset_year_scrubber(scope)
 
-    if len(years) > 1:
-        show_live_year_scrubber(scope, variable, years, year, playing=playing)
-    with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
+    with st.container(
+        key="zurich-year-controls",
+        horizontal=True,
+        vertical_alignment="bottom",
+        gap="small",
+    ):
         if len(years) > 1:
             if state.get(input_key) != year:
                 state[input_key] = year
@@ -364,7 +443,10 @@ def show_year_controls(scope: str, variable: str, years: list[int], year: int) -
             key=f"{scope}_playback",
             disabled=len(years) < 2,
             on_click=toggle_playback,
+            width=84,
         )
+        if len(years) > 1:
+            show_live_year_scrubber(scope, variable, years, year, playing=playing)
 
 
 def show_pydeck_map(
@@ -543,3 +625,7 @@ def render_map(
             year,
             swiss_snapshot=not zurich_only,
         )
+
+    if zurich_only:
+        municipality = municipalities.at[selected_id, "name"] if selected_id is not None else ""
+        show_indicator_history(values, selected_id, municipality, labels[variable], years, year)

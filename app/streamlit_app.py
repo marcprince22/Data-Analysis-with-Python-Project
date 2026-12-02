@@ -159,6 +159,9 @@ st.html("""
     padding-top: 5rem;
 }
 @media (min-width: 640px) {
+    [data-testid="stLayoutWrapper"]:has(> .st-key-zurich-profile) {
+        flex-grow: 1;
+    }
     .st-key-zurich-profile {
         min-height: var(--zurich-map-height);
     }
@@ -185,8 +188,14 @@ st.html("""
 .st-key-atlas-year-slider [data-testid="stVegaLiteChart"] svg {
     display: none;
 }
+.st-key-zurich-year-controls [data-testid="stLayoutWrapper"]:has(> .st-key-atlas-year-slider) {
+    flex: 1 1 16rem !important;
+}
 .st-key-atlas-year-slider .vega-bindings {
-    padding-top: 0;
+    padding-block: 0 !important;
+}
+.st-key-atlas-year-slider .vega-bind {
+    min-height: 2.5rem;
 }
 .atlas-placeholder {
     display: grid;
