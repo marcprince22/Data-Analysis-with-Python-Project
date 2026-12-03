@@ -17,19 +17,10 @@ def overview() -> None:
     )
 
     st.markdown(
-        "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor "
-        "incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud "
-        "exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute "
-        "irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla "
-        "pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia "
-        "deserunt mollit anim id est laborum. Integer posuere erat a ante venenatis dapibus "
-        "posuere velit aliquet. Curabitur blandit tempus porttitor, donec ullamcorper nulla "
-        "non metus auctor fringilla. Maecenas faucibus mollis interdum. Vivamus sagittis "
-        "lacus vel augue laoreet rutrum faucibus dolor auctor. Praesent commodo cursus "
-        "magna, vel scelerisque nisl consectetur et. Aenean lacinia bibendum nulla sed "
-        "consectetur. Cras mattis consectetur purus sit amet fermentum. Donec sed odio dui. "
-        "Nullam quis risus eget urna mollis ornare vel eu leo. Morbi leo risus, porta ac "
-        "consectetur ac, vestibulum at eros."
+        "Why does turnout in federal votes vary across Swiss municipalities? "
+        "We look at this question in two ways. The Switzerland analysis compares "
+        "municipalities across the country. The Zurich analysis follows the same "
+        "municipalities over time.\n\n"
     )
     st.space("small")
 
@@ -41,9 +32,11 @@ def overview() -> None:
             st.subheader("Switzerland")
             st.write(
                 "Compare voter turnout across Swiss municipalities.\n\n"
-                "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod "
-                "tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, "
-                "quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat."
+                "Our regression uses average turnout in federal votes from 2015 "
+                "to 2023. Turnout was about 20 percentage points higher in "
+                "Schaffhausen, where voting is compulsory. Municipalities with "
+                "more residents holding tertiary qualifications also tended to "
+                "have higher turnout."
             )
             st.page_link(
                 swiss_page, label="Explore Switzerland", icon=":material/arrow_forward:"
@@ -56,10 +49,11 @@ def overview() -> None:
         with summary:
             st.subheader("Zurich")
             st.write(
-                "A closer look at the municipalities in the canton of Zurich.\n\n"
-                "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore "
-                "eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt "
-                "in culpa qui officia deserunt mollit anim id est laborum."
+                "Our regression follows the same municipalities from 2011 to 2022. "
+                "Within municipalities, rising median income and a larger share "
+                "of residents aged 65 or older relative to those aged 20–64 were "
+                "associated with higher turnout. Rising population density was "
+                "associated with lower turnout."
             )
             st.page_link(
                 zurich_page, label="Explore Zurich", icon=":material/arrow_forward:"
@@ -133,6 +127,12 @@ def data_sources() -> None:
     with st.container(border=True):
         st.subheader("Data sources")
         st.markdown(
+            "- **Municipality boundaries** from swisstopo "
+            "([swissBOUNDARIES3D, January 2026]"
+            "(https://www.swisstopo.admin.ch/en/landscape-model-swissboundaries3d-update-20260101))\n"
+            "- **Federal vote turnout** from the Federal Statistical Office (BFS) "
+            "([municipality-level vote results](https://www.pxweb.bfs.admin.ch/pxweb/de/"
+            "px-x-1703030000_101/px-x-1703030000_101/px-x-1703030000_101.px))\n"
             "- **Socioeconomic factors:** Federal Statistical Office (BFS), Regionalporträts 2021: "
             "Kennzahlen aller Gemeinden "
             "([opendata.swiss](https://opendata.swiss/de/dataset/regionalportrats-2021-kennzahlen-aller-gemeinden))\n"
@@ -215,6 +215,14 @@ st.html("""
     height: var(--zurich-map-height) !important;
     padding: 0 !important;
     border: 0;
+    overflow: visible !important;
+}
+@media (max-width: 940px) {
+    /* Keep the toolbar clear of the indicator on narrow screens. */
+    .st-key-zuerich_map [data-testid="stElementToolbar"] {
+        translate: 0 2.25rem;
+        z-index: 2;
+    }
 }
 .st-key-zurich-profile h3 {
     font-size: 1.15rem;
