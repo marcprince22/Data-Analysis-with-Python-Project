@@ -587,8 +587,6 @@ def render_map(
     ]
 
     chart_key = f"{scope}_map"
-    selection_key = f"{chart_key}_municipality"
-    selected_id = st.session_state.get(selection_key)
     map_column, details = st.columns([2, 1], gap="medium")
     with map_column:
         with st.container(
@@ -597,9 +595,7 @@ def render_map(
             clicked_id = show_pydeck_map(
                 features, municipalities, scope, variable, year
             )
-        if clicked_id in municipalities.index:
-            selected_id = clicked_id
-            st.session_state[selection_key] = selected_id
+        selected_id = clicked_id if clicked_id in municipalities.index else None
         if zurich_only:
             show_year_controls(scope, variable, years, year)
         show_legend(
