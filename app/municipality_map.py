@@ -8,6 +8,8 @@ import streamlit as st
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 YEAR = 2019
+TURNOUT_LABEL = "Average voter turnout"
+SWISS_TURNOUT_PERIOD = "2015–2023"
 ZURICH_CANTON = 1
 MAP_HEIGHT = 670
 ZURICH_MAP_HEIGHT = 460
@@ -15,7 +17,7 @@ PLAY_INTERVAL_MS = 500
 
 # Labels, display units and precision for each mapped indicator.
 INDICATORS = {
-    "turnout_2019": ("Average voter turnout", "%", 1),
+    "turnout": (f"{TURNOUT_LABEL} ({SWISS_TURNOUT_PERIOD})", "%", 1),
     "population_density": ("Population density", "people/km²", 1),
     "share_age_0_19": ("Share aged 0–19", "%", 1),
     "share_age_65plus": ("Share aged 65 and over", "%", 1),
@@ -23,7 +25,7 @@ INDICATORS = {
     "social_assistance_rate": ("Social assistance rate", "%", 1),
 }
 ZURICH_INDICATORS = {
-    "turnout": INDICATORS["turnout_2019"],
+    "turnout": (TURNOUT_LABEL, "%", 1),
     "population_density": INDICATORS["population_density"],
     "foreigner_rate": INDICATORS["foreigner_rate"],
     "social_assistance_rate": INDICATORS["social_assistance_rate"],
@@ -39,23 +41,7 @@ MISSING_COLOR = (145, 151, 160)
 @st.cache_data
 def load_swiss_indicators() -> pd.DataFrame:
     indicators = pd.read_csv(DATA_DIR / "clean_data" / "regression_data.csv")
-    votes = pd.read_csv(
-        DATA_DIR / "clean_data" / "voting_turnout_swissvotes_joined.csv.zip",
-        usecols=["GDENR", "Jahr", "Geografietyp", "Sonderfall", "Beteiligung in %"],
-        low_memory=False,
-    )
-    votes = votes.loc[
-        votes["Jahr"].eq(YEAR)
-        & votes["Geografietyp"].eq("Gemeinde")
-        & votes["Sonderfall"].eq(False)
-    ].copy()
-    votes["Beteiligung in %"] = pd.to_numeric(
-        votes["Beteiligung in %"], errors="coerce"
-    )
-    turnout = votes.groupby("GDENR")["Beteiligung in %"].agg(
-        turnout_2019="mean", n_votes_2019="count"
-    )
-    return indicators.set_index("GDENR").join(turnout, validate="one_to_one")
+    return indicators.set_index("GDENR", verify_integrity=True)
 
 
 @st.cache_data
@@ -143,8 +129,9 @@ def render_municipality_profile(
         st.markdown(f"**{row['name']}**")
         st.caption(f"{row['canton']} · FSO municipality code {selected_id}")
         label, unit, digits = labels[variable]
-        st.metric(f"{label} {year}", format_value(row[variable], unit, digits))
-        st.markdown(f"**Indicators for {year}**")
+        metric_label = label if swiss_snapshot and variable == "turnout" else f"{label} {year}"
+        st.metric(metric_label, format_value(row[variable], unit, digits))
+        st.markdown("**Other indicators**" if swiss_snapshot else f"**Indicators for {year}**")
         if swiss_snapshot:
             st.write(f"Population: **{format_value(row['population'], '', 0)}**")
         for field, (label, unit, digits) in labels.items():
@@ -152,10 +139,11 @@ def render_municipality_profile(
                 st.write(f"{label}: **{format_value(row[field], unit, digits)}**")
         if swiss_snapshot:
             st.caption("Population density uses 2019 population and 2016 land area.")
-            count = row["n_votes_2019"]
-            st.caption(
-                f"Turnout is based on {0 if pd.isna(count) else int(count)} of the 3 federal votes."
-            )
+            count = row["n_votes"]
+            if pd.notna(count) and count > 0:
+                st.caption(
+                    f"Turnout is based on {int(count)} federal ballot measures ({SWISS_TURNOUT_PERIOD})."
+                )
 
 
 def show_indicator_history(
@@ -497,11 +485,14 @@ def show_pydeck_map(
         if scope == "zuerich"
         else pdk.ViewState(longitude=8.2, latitude=46.86, zoom=6.35)
     )
+    tooltip = "{name}\n{display_value}"
+    if scope == "schweiz" and variable == "turnout":
+        tooltip = f"{{name}}\n{INDICATORS[variable][0]}: {{display_value}}"
     deck = pdk.Deck(
         layers=[layer],
         initial_view_state=view,
         map_provider=None,
-        tooltip={"text": "{name}\n{display_value}"},
+        tooltip={"text": tooltip},
     )
     event = st.pydeck_chart(
         deck,
@@ -542,7 +533,7 @@ def render_map(
     zurich_only: bool,
 ) -> None:
     variable = st.selectbox(
-        "Indicator" if zurich_only else f"Indicator for {YEAR}",
+        "Indicator",
         options=list(labels),
         format_func=lambda field: labels[field][0],
         key=f"{scope}_indicator",
