@@ -76,40 +76,6 @@ def region(name: str, *, zurich_only: bool = False) -> None:
     render_zurich_findings()
     return
 
-    st.header("Findings")
-    for title, description, placeholder in (
-        (
-            "Distribution",
-            "How is voter turnout distributed across municipalities?",
-            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor "
-            "incididunt ut labore et dolore magna aliqua. Aenean eu leo quam. Pellentesque ornare "
-            "sem lacinia quam venenatis vestibulum. Donec id elit non mi porta gravida at eget metus.",
-        ),
-        (
-            "Municipality comparison",
-            "How much does turnout vary between municipalities?",
-            "Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut "
-            "aliquip ex ea commodo consequat. Integer posuere erat a ante venenatis dapibus posuere "
-            "velit aliquet. Maecenas faucibus mollis interdum. Sed posuere consectetur est at lobortis.",
-        ),
-        (
-            "Associations",
-            "How does turnout relate to socioeconomic factors?",
-            "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore "
-            "eu fugiat nulla pariatur. Cras mattis consectetur purus sit amet fermentum. Praesent "
-            "commodo cursus magna, vel scelerisque nisl consectetur et. Nullam id dolor id nibh ultricies.",
-        ),
-    ):
-        with st.container(border=True):
-            chart, explanation = st.columns(
-                [1, 2], gap="medium", vertical_alignment="center"
-            )
-            with chart:
-                show_placeholder(f"Chart · {title}")
-            with explanation:
-                st.subheader(title, anchor=False)
-                st.markdown(f"{description}\n\n{placeholder}")
-
 
 def switzerland() -> None:
     region("Switzerland")
