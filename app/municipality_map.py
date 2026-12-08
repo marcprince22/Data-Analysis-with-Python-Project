@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from math import expm1, log1p
 from pathlib import Path
 
@@ -36,12 +37,21 @@ ZURICH_INDICATORS = {
 }
 MAP_GRADIENT = ("#ffe46b", "#b71932")
 MISSING_COLOR = (145, 151, 160)
+CANTON_DENSITY_NOTE = "Population density uses 2019 population and land area from 2013–2018."
 
 
 @st.cache_data
 def load_swiss_indicators() -> pd.DataFrame:
     indicators = pd.read_csv(DATA_DIR / "clean_data" / "regression_data.csv")
     return indicators.set_index("GDENR", verify_integrity=True)
+
+
+@st.cache_data
+def load_canton_map() -> tuple[list[dict], pd.DataFrame]:
+    with (DATA_DIR / "raw_data/app_data/cantons_2026.geojson").open(encoding="utf-8") as file:
+        features = json.load(file)["features"]
+    indicators = pd.read_csv(DATA_DIR / "clean_data" / "canton_indicators.csv")
+    return features, indicators.set_index("kantonsnummer", verify_integrity=True)
 
 
 @st.cache_data
@@ -105,7 +115,7 @@ def show_legend(
         st.caption("Grey indicates missing data.")
 
 
-def render_municipality_profile(
+def render_area_profile(
     municipalities: pd.DataFrame,
     selected_id: int | None,
     variable: str,
@@ -113,21 +123,26 @@ def render_municipality_profile(
     year: int,
     *,
     swiss_snapshot: bool,
+    by_canton: bool,
 ) -> None:
+    area_type = "canton" if by_canton else "municipality"
     with st.container(
         border=True,
         height=MAP_HEIGHT if swiss_snapshot else "content",
         key=None if swiss_snapshot else "zurich-profile",
         gap="small" if swiss_snapshot else "xxsmall",
     ):
-        st.subheader("Municipality profile")
+        st.subheader(f"{area_type.title()} profile")
         if selected_id is None:
-            st.write("Click a municipality on the map.")
+            st.write(f"Click a {area_type} on the map.")
             return
 
         row = municipalities.loc[selected_id]
         st.markdown(f"**{row['name']}**")
-        st.caption(f"{row['canton']} · FSO municipality code {selected_id}")
+        if by_canton:
+            st.caption(f"FSO canton code {selected_id}")
+        else:
+            st.caption(f"{row['canton']} · FSO municipality code {selected_id}")
         label, unit, digits = labels[variable]
         metric_label = label if swiss_snapshot and variable == "turnout" else f"{label} {year}"
         st.metric(metric_label, format_value(row[variable], unit, digits))
@@ -138,7 +153,10 @@ def render_municipality_profile(
             if field != variable:
                 st.write(f"{label}: **{format_value(row[field], unit, digits)}**")
         if swiss_snapshot:
-            st.caption("Population density uses 2019 population and 2016 land area.")
+            st.caption(
+                CANTON_DENSITY_NOTE if by_canton
+                else "Population density uses 2019 population and 2016 land area."
+            )
             count = row["n_votes"]
             if pd.notna(count) and count > 0:
                 st.caption(
@@ -443,13 +461,17 @@ def show_pydeck_map(
     scope: str,
     variable: str,
     year: int,
+    *,
+    by_canton: bool,
 ) -> int | None:
+    area_id = "kantonsnummer" if by_canton else "bfs_nummer"
+    layer_id = "cantons" if by_canton else "municipalities"
     start, end = (bytes.fromhex(colour.lstrip("#")) for colour in MAP_GRADIENT)
     paint = municipalities[["color_value", "display_value"]].to_dict("index")
     feature_data = []
     for feature in features:
         props = feature["properties"]
-        number = props["bfs_nummer"]
+        number = props[area_id]
         color = paint[number]["color_value"]
         rgb = (
             MISSING_COLOR
@@ -471,7 +493,7 @@ def show_pydeck_map(
     layer = pdk.Layer(
         "GeoJsonLayer",
         feature_data,
-        id="municipalities",
+        id=layer_id,
         pickable=True,
         get_fill_color="properties.fill",
         update_triggers={"getFillColor": [variable, year]},
@@ -497,12 +519,12 @@ def show_pydeck_map(
     event = st.pydeck_chart(
         deck,
         height="stretch" if scope == "zuerich" else MAP_HEIGHT,
-        key=f"{scope}_pydeck_selection",
+        key=f"{scope}_cantons_pydeck_selection" if by_canton else f"{scope}_pydeck_selection",
         on_select="rerun",
         selection_mode="single-object",
     )
-    selection = event.selection.objects.get("municipalities", [])
-    return int(selection[0]["properties"]["bfs_nummer"]) if selection else None
+    selection = event.selection.objects.get(layer_id, [])
+    return int(selection[0]["properties"][area_id]) if selection else None
 
 
 def render_municipality_map(*, zurich_only: bool) -> None:
@@ -532,22 +554,43 @@ def render_map(
     *,
     zurich_only: bool,
 ) -> None:
-    variable = st.selectbox(
-        "Indicator",
-        options=list(labels),
-        format_func=lambda field: labels[field][0],
-        key=f"{scope}_indicator",
-        width=390,
-        on_change=reset_year_scrubber if zurich_only else None,
-        args=(scope,) if zurich_only else None,
+    by_canton = False
+    controls = nullcontext() if zurich_only else st.container(
+        horizontal=True, vertical_alignment="bottom", gap="medium"
     )
+    with controls:
+        variable = st.selectbox(
+            "Indicator",
+            options=list(labels),
+            format_func=lambda field: labels[field][0],
+            key=f"{scope}_indicator",
+            width=390,
+            on_change=reset_year_scrubber if zurich_only else None,
+            args=(scope,) if zurich_only else None,
+        )
+        if not zurich_only:
+            by_canton = st.segmented_control(
+                "Map level",
+                ("Municipalities", "Cantons"),
+                default="Municipalities",
+                required=True,
+                label_visibility="collapsed",
+                key="schweiz_map_level",
+            ) == "Cantons"
+    if by_canton:
+        try:
+            features, indicators = load_canton_map()
+        except FileNotFoundError:
+            st.error("The canton map could not load because its project data are missing.")
+            return
+    area_id = "kantonsnummer" if by_canton else "bfs_nummer"
     _, unit, digits = labels[variable]
     values = indicators[variable]
     is_density = variable == "population_density"
     municipalities = (
         pd.DataFrame(feature["properties"] for feature in features)
-        .drop_duplicates(subset="bfs_nummer")
-        .set_index("bfs_nummer")
+        .drop_duplicates(subset=area_id)
+        .set_index(area_id)
     )
     if zurich_only:
         years = consecutive_years(values)
@@ -584,7 +627,7 @@ def render_map(
             key=chart_key, height=ZURICH_MAP_HEIGHT if zurich_only else "content"
         ):
             clicked_id = show_pydeck_map(
-                features, municipalities, scope, variable, year
+                features, municipalities, scope, variable, year, by_canton=by_canton
             )
         selected_id = clicked_id if clicked_id in municipalities.index else None
         if zurich_only:
@@ -601,16 +644,27 @@ def render_map(
             st.caption(
                 "The colour scale is fixed across the years shown. Municipal boundaries are from 2026."
             )
+        elif by_canton:
+            st.caption(
+                "Historical BFS data on swisstopo canton boundaries as of 1 January 2026."
+            )
+            if is_density:
+                st.caption(CANTON_DENSITY_NOTE)
+            elif variable == "social_assistance_rate":
+                st.caption("2019 social assistance recipients per 100 permanent residents at the end of 2018.")
+                if municipalities.loc[[2, 26], variable].notna().all():
+                    st.caption("Bern and Jura are estimates adjusted for Moutier's transfer.")
         elif is_density:
             st.caption("Population density uses 2019 population and 2016 land area.")
     with details:
-        render_municipality_profile(
+        render_area_profile(
             municipalities,
             selected_id,
             variable,
             labels,
             year,
             swiss_snapshot=not zurich_only,
+            by_canton=by_canton,
         )
 
     if zurich_only:
