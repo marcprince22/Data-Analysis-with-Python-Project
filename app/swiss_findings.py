@@ -87,10 +87,11 @@ def show_regression() -> None:
     )
 
     with st.container(border=True):
-        st.subheader("What drives turnout?", anchor=False)
+        st.subheader("What is related to turnout?", anchor=False)
         st.markdown(
-            "- **Compulsory voting** has by far the largest effect: municipalities in "
-            "Schaffhausen have a turnout about **20 percentage points** higher.\n"
+            "- **Compulsory voting** goes along with by far the largest difference: municipalities in "
+            "Schaffhausen, the only canton with compulsory voting, have a turnout about "
+            "**20 percentage points** higher.\n"
             "- **Education** is the strongest socioeconomic factor: 10 percentage points more "
             "people with a tertiary degree go along with about **3 percentage points** higher turnout.\n"
             "- **Income** matters less once education is included: 10,000 CHF more median "
@@ -101,7 +102,9 @@ def show_regression() -> None:
             "statistically significant** (their confidence intervals include 0).\n\n"
             "The model explains about 61% of the differences in turnout between municipalities. "
             "The data describe municipalities, not individuals. We cannot conclude how "
-            "single persons behave."
+            "single persons behave. Our results show associations, not causal effects: other "
+            "characteristics of the municipalities that we do not observe could explain part "
+            "of these differences."
         )
 
     with st.expander("Full regression output"):
