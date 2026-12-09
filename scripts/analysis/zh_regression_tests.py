@@ -28,6 +28,9 @@ MODEL_TABLE_FILE = PROJECT_ROOT / "data" / "results" / "zh_model3_coefficients.c
 MODEL_STATS_FILE = PROJECT_ROOT / "data" / "results" / "zh_model3_stats.csv"
 
 
+BLUE = "#1466ae"
+
+
 def main():
 
     df = pd.read_csv(INPUT_FILE)
@@ -277,8 +280,18 @@ def main():
     panel = panel[(panel["year"] >= 2011) & (panel["year"] <= 2022)]
     mean_turnout = panel.groupby("GDENR")["turnout"].mean()
 
-    fig6, ax6 = plt.subplots(figsize=(8, 4))
-    ax6.hist(mean_turnout, bins=20)
+    # histogram 
+    # one bar per 2 percentage points, from 34% to 62%
+    bins = np.arange(34, 64, 2)
+
+    fig6, ax6 = plt.subplots(figsize=(8, 5))
+    ax6.hist(mean_turnout, bins=bins, edgecolor="white", color=BLUE)
+    ax6.set_yticks([0, 5, 10, 15, 20, 25, 30])
+
+    # no frame on top and right
+    ax6.spines["top"].set_visible(False)
+    ax6.spines["right"].set_visible(False)
+
     ax6.set_xlabel("Average turnout 2011–2022 (%)")
     ax6.set_ylabel("Number of municipalities")
     ax6.set_title("Turnout in Zurich municipalities")
