@@ -180,10 +180,14 @@ def render_swiss_findings() -> None:
         st.subheader("Vote types", anchor=False)
         st.markdown(
             "**Does turnout depend on the type of vote?**\n\n"
-            "The left plot shows all federal votes 2015-2023. The averages per vote type are almost "
-            "the same (optional referendum 49.3%, popular initiative 49.1%, mandatory referendum 47.5%).\n\n"
-            "But votes on the **same ballot day** have almost the same turnout, no matter the type "
-            "(right plot). The ballot day explains almost all differences (R² 0.9996), the vote type "
-            "almost none (R² 0.022). People vote on all questions of a ballot day at once."
+            "**Left:** turnout of all 75 federal votes 2015-2023 by vote type. The boxes are wide and "
+            "overlap strongly: every vote type has votes with low and with high turnout (from about "
+            "35% to 65%). The orange line is the median.\n\n"
+            "**Right:** the same votes, shown as the difference to the other votes on the **same ballot "
+            "day** (only days with at least two votes). Note the much smaller scale: all votes are within "
+            "about 0.6 percentage points of the other votes on that day.\n\n"
+            "So turnout depends on the ballot day, not on the vote type: the ballot day explains almost "
+            "all differences (R² 0.9996), the vote type almost none (R² 0.022). The counter-proposal "
+            "box is based on only 2 votes."
         )
         st.image(FIGURES_DIR / "vote_type_boxplots.png")
