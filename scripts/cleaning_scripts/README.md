@@ -1,22 +1,31 @@
 # Data preparation and analysis workflows
 
 This folder documents how the raw data is cleaned, merged and analysed.
-Run the workflows in the order below. Each one uses the output of the
-previous ones.
+Workflow 1 prepares the voting data that workflows 2 and 4 use.
+Workflow 2 builds the Switzerland-wide data (one row per municipality).
+Workflows 3–7 build and analyse the Zurich time series (one row per
+municipality and year).
 
 | # | Workflow | Script |
 | --- | --- | --- |
-| 1 | [Voting turnout data preparation](#1-voting-turnout-data-preparation) | `scripts/cleaning_scripts/voting_turnout_cleaning.py` and two follow-up scripts |
-| 2 | [Zurich socioeconomic panel](#2-zurich-socioeconomic-panel) | `scripts/cleaning_scripts/socioeconomic_factors_panel_cleaning.py` |
-| 3 | [Zurich turnout per municipality and year](#3-zurich-turnout-per-municipality-and-year) | `scripts/cleaning_scripts/ts_zh_turnout_cleaning.py` |
-| 4 | [Zurich regression panel](#4-zurich-regression-panel) | `scripts/analysis/zh_merge_panel.py` |
-| 5 | [Fixed effects regression](#5-fixed-effects-regression) | `scripts/analysis/zh_fixed_effects_regression.py` |
-| 6 | [Regression tests and figures](#6-regression-tests-and-figures) | `scripts/analysis/zh_regression_tests.py` |
+| 1 | [Voting turnout data preparation](#1-voting-turnout-data-preparation) | `voting_turnout_cleaning.py` and three follow-up scripts |
+| 2 | [Switzerland cross-section data](#2-switzerland-cross-section-data) | `SozFa_clean.ipynb`, `socio_add_gdenr.py`, `education_clean.py`, `income_clean.py`, `turnout_prepare.py` |
+| 3 | [Zurich socioeconomic panel](#3-zurich-socioeconomic-panel) | `socioeconomic_factors_panel_cleaning.py` |
+| 4 | [Zurich turnout per municipality and year](#4-zurich-turnout-per-municipality-and-year) | `ts_zh_turnout_cleaning.py` |
+| 5 | [Zurich regression panel](#5-zurich-regression-panel) | `scripts/analysis/zh_merge_panel.py` |
+| 6 | [Fixed effects regression](#6-fixed-effects-regression) | `scripts/analysis/zh_fixed_effects_regression.py` |
+| 7 | [Regression tests and figures](#7-regression-tests-and-figures) | `scripts/analysis/zh_regression_tests.py` |
+
+Scripts without a folder are in `scripts/cleaning_scripts/`.
 
 ## Requirements
 
-- Python 3.10 or newer with `pandas` installed.
-- Run all commands from the repository root.
+- Python 3.10 or newer with the packages in `requirements.txt`.
+- Scripts that use a `bash` command below: run them from the repository
+  root.
+- Scripts with `# %%` cells (workflow 2): they use relative paths
+  (`../../`). Open them in VS Code and run them in an interactive window,
+  or run them from `scripts/cleaning_scripts/`.
 
 ---
 
@@ -84,7 +93,32 @@ python scripts/cleaning_scripts/join_voting_turnout_swissvotes.py
 
 **Output:** `data/clean_data/voting_turnout_swissvotes_joined.csv.zip`
 
-### 1.4 Using the output
+### 1.4 Export a compact municipality table
+
+```bash
+python scripts/cleaning_scripts/compress_voting_turnout_table.py
+```
+
+- Reads the joined file in chunks of 100,000 rows.
+- Keeps only municipality rows (`Geografietyp == "Gemeinde"`,
+  `Sonderfall == False`, populated `GDENR`).
+- Keeps six columns and gives them German labels (see table).
+- Replaces the Swissvotes legal form code with its name. Stops with an
+  error if a code is missing or unknown.
+
+**Output:** `data/clean_data/voting_turnout_municipalities.csv.zip`
+(semicolon-separated, UTF-8 with BOM)
+
+| Column | Source column | Description |
+| --- | --- | --- |
+| `Gemeinde` | `Name` | Municipality name |
+| `BFS Gemeindecode` | `GDENR` | BFS municipality number |
+| `Datum` | `Datum` | Voting date |
+| `Jahr` | `Jahr` | Voting year |
+| `Rechtsform` | `Rechtsform_Code` | Obligatorisches Referendum, Fakultatives Referendum, Volksinitiative, Direkter Gegenentwurf zu einer Volksinitiative or Stichfrage |
+| `Titel` | `Titel_offiziell_Swissvotes` | Official title from Swissvotes |
+
+### 1.5 Using the output
 
 Pandas can read the final ZIP directly. The file includes national,
 cantonal, district and municipal rows. For a municipality-level analysis,
@@ -99,7 +133,147 @@ numeric type.
 
 ---
 
-## 2. Zurich socioeconomic panel
+## 2. Switzerland cross-section data
+
+Prepares one row per Swiss municipality on the boundaries of 2026:
+socioeconomic factors, education, income and average turnout. Run the
+scripts in this order. The next step is
+`scripts/analysis/build_regression_data.py`, which merges the four
+outputs into `regression_data.csv`.
+
+Scripts 2.2–2.4 convert older municipality codes to the 2026 codes with
+a BFS correspondence table
+(`data/raw_data/geographic_reference/bfs_municipalities/BFS_Gemeindekorrespondenz_<year>-2026.csv`).
+When several old municipalities merged into one, shares (in %) are first
+turned into absolute numbers, summed and then turned back into shares.
+If any of the old municipalities has a missing value, the merged
+municipality gets a missing value too.
+
+### 2.1 Clean the BFS socioeconomic factors (`SozFa_clean.ipynb`)
+
+Run the notebook cell by cell.
+
+**Inputs:** in `data/raw_data/socioeconomic_factors/`
+- `Sozioökonomische Faktoren 21.03.01.csv` (BFS regional portraits)
+- `Sozioökonomische Faktoren 21.03.01-APPENDIX.ods` (indicator names,
+  units and status codes)
+
+**Steps**
+
+1. Read the data as text, then convert `VALUE` to a number.
+2. Build a table with one row per indicator: reference year, English
+   description and unit.
+3. Drop the row for Switzerland as a whole (`CODE_REGION == "CH"`).
+4. Reshape to one row per municipality (by name) and one column per
+   indicator, with English column names.
+
+Values with status `M` or `Q` have no value and stay missing.
+
+**Outputs:** in `data/clean_data/`
+- `socioeconomics_factors.csv`: 41 indicators per municipality.
+- `socioeconomics_factors_APPENDIX.csv`: indicator code, reference year,
+  description and unit.
+
+> The notebook reads and writes with absolute paths
+> (`C:\Users\marcp\...`). Change them before running it on another
+> computer.
+
+### 2.2 Select factors and add 2026 codes (`socio_add_gdenr.py`)
+
+**Inputs:** `data/clean_data/socioeconomics_factors.csv`,
+`data/clean_data/socioeconomics_factors_APPENDIX.csv` and
+`BFS_Gemeindekorrespondenz_2021-2026.csv`
+
+**Steps**
+
+1. Drop indicators whose last reference year is before 2010.
+2. Keep the eight factors used in the report (see table below).
+3. Add the 2026 municipality code by matching the municipality name with
+   `InitialName` in the correspondence table.
+4. Combine merged municipalities into their 2026 municipality (shares
+   weighted by residents).
+5. Compute population density (residents / area) and the share employed
+   in the primary sector.
+
+**Output:** `data/clean_data/socio_comnr_2026.csv` (index `GDENR`)
+
+| Column | Description |
+| --- | --- |
+| `Population - Residents` | Number of residents |
+| `Population - Share of age group 0-19 years` | % of residents |
+| `Population - Share of age group 65+ years` | % of residents |
+| `Population - Foreign nationals` | % of residents |
+| `Social security - Social assistance rate` | % of residents |
+| `Economy - Employed, total` | Number of employed people |
+| `Economy - Employed, primary sector` | Number employed in the primary sector |
+| `Area - Area, total` | Area in km² |
+| `Population density` | Residents per km² |
+| `Share primary sector` | % of employed people in the primary sector |
+
+### 2.3 Education (`education_clean.py`)
+
+**Inputs:** `data/raw_data/socioeconomic_factors/education_factors.csv`
+and `BFS_Gemeindekorrespondenz_2021-2026.csv`
+
+**Steps**
+
+1. Keep `GDENR`, the population aged 25–64 (`BBTOT25_64`) and the shares
+   with compulsory school, secondary II and tertiary education, plus the
+   imputed share (`IMPUTATION`).
+2. Convert the 2021 codes to 2026 codes. The 14 municipalities created
+   after 2021 are not in the table and keep their own `GDENR`.
+3. Combine merged municipalities (shares weighted by the population aged
+   25–64).
+
+**Output:** `data/clean_data/education_gdenr_2026.csv`
+(`GDENR`, `BBTOT25_64`, `COMPULSORY`, `SECONDARYII`, `TERTIARY`,
+`IMPUTATION`; shares in %)
+
+### 2.4 Income (`income_clean.py`)
+
+**Inputs:** `data/raw_data/socioeconomic_factors/Einkommen.xls` (sheet
+`Gemeinden`) and `BFS_Gemeindekorrespondenz_2015-2026.csv`
+
+**Steps**
+
+1. Read the 2,324 municipalities of 2015 with taxable population, median
+   income and Gini coefficient (the footer note is skipped).
+2. Convert the 2015 codes to 2026 codes.
+3. Combine merged municipalities: median and Gini are averaged, weighted
+   by the taxable population. This is an approximation, because medians
+   and Gini coefficients cannot be added up exactly.
+
+**Output:** `data/clean_data/income_gdenr_2026.csv`
+(2,110 municipalities; `GDENR`, `Taxable_Population_2015`,
+`Median_2015`, `Gini_2015`)
+
+### 2.5 Average turnout 2015–2023 (`turnout_prepare.py`)
+
+**Input:** `data/clean_data/voting_turnout_swissvotes_joined.csv.zip`
+(from step 1.3)
+
+**Steps**
+
+1. Keep municipality rows (`Geografietyp == "Gemeinde"`,
+   `Sonderfall == False`).
+2. Convert `Beteiligung in %` to a number. Entries such as `...` become
+   missing.
+3. Keep votes from 2015 to 2023.
+4. Compute the mean turnout and the number of votes per municipality,
+   and add the canton.
+
+**Output:** `data/clean_data/turnout_gdenr_2026.csv`
+
+| Column | Description |
+| --- | --- |
+| `GDENR` | BFS municipality number (2026) |
+| `turnout_mean` | Mean turnout of all federal votes 2015–2023, in % |
+| `n_votes` | Number of votes with a turnout value |
+| `canton` | Canton |
+
+---
+
+## 3. Zurich socioeconomic panel
 
 Cleans six Gemeindeporträt indicators of the Statistisches Amt Kanton
 Zürich and the BFS education data, and merges them into one panel for the
@@ -142,7 +316,7 @@ and `BFS_Gemeindeverzeichnis_2026-01-01.csv`
 
 ---
 
-## 3. Zurich turnout per municipality and year
+## 4. Zurich turnout per municipality and year
 
 Computes the average turnout per Zurich municipality and year from the
 cleaned BFS turnout data.
@@ -174,7 +348,7 @@ boundaries back to 1960.
 
 ---
 
-## 4. Zurich regression panel
+## 5. Zurich regression panel
 
 Merges the Zurich turnout data with the Zurich socioeconomic panel into
 one table for the regression (one row per municipality and year).
@@ -184,8 +358,8 @@ python scripts/analysis/zh_merge_panel.py
 ```
 
 **Inputs:** `data/clean_data/ts_zh_turnout_clean.csv` and
-`data/clean_data/ts_zh_socioeconomic_panel_clean.csv` (run workflows 2
-and 3 first)
+`data/clean_data/ts_zh_socioeconomic_panel_clean.csv` (run workflows 3
+and 4 first)
 
 **Steps**
 
@@ -201,7 +375,7 @@ and 3 first)
 | --- | --- |
 | `GDENR`, `year` | Municipality number and year |
 | `turnout` | Mean turnout of all federal votes in that year, in % |
-| `foreigner_rate` … `population_density` | Socioeconomic factors, see [workflow 2](#2-zurich-socioeconomic-panel) |
+| `foreigner_rate` … `population_density` | Socioeconomic factors, see [workflow 3](#3-zurich-socioeconomic-panel) |
 
 Missing values are kept. Choosing the regression period (2011–2022 or
 1999–2022), dropping incomplete rows and log transformations happen in
@@ -209,7 +383,7 @@ the analysis, not here.
 
 ---
 
-## 5. Fixed effects regression
+## 6. Fixed effects regression
 
 Estimates how the socioeconomic factors of the Zurich municipalities
 relate to turnout, and saves the results for the Streamlit app.
@@ -218,7 +392,7 @@ relate to turnout, and saves the results for the Streamlit app.
 python scripts/analysis/zh_fixed_effects_regression.py
 ```
 
-**Input:** `data/clean_data/zh_regression_panel.csv` (run workflow 4 first)
+**Input:** `data/clean_data/zh_regression_panel.csv` (run workflow 5 first)
 
 **Steps**
 
@@ -248,7 +422,7 @@ Factors that are not part of a model are left empty.
 
 ---
 
-## 6. Regression tests and figures
+## 7. Regression tests and figures
 
 Checks the assumptions of the main model (Model 3: municipality and year
 fixed effects, 2011–2022), saves its coefficient table and model
@@ -260,7 +434,7 @@ python scripts/analysis/zh_regression_tests.py
 
 **Inputs**
 
-- `data/clean_data/zh_regression_panel.csv` (run workflow 4 first)
+- `data/clean_data/zh_regression_panel.csv` (run workflow 5 first)
 - `data/raw_data/app_data/municipalities_api_50m.geojson` (municipality
   boundaries for the map)
 
