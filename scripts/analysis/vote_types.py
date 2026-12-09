@@ -150,3 +150,47 @@ print("Ballot day: R² =", model_day.rsquared, " adj. R² =", model_day.rsquared
 print("Vote type:  R² =", model_type.rsquared, " adj. R² =", model_type.rsquared_adj)
 # ballot day explains almost everything and vote type almost nothing. This is because the turnout is very similar for all votes on the same day, but can vary a lot between different days.
 # %%
+# Average turnout of the ballot day for every vote
+votes["day_mean"] = votes.groupby("Datum")["turnout"].transform("mean")
+
+# How much is one vote above or below the other votes on the same day?
+votes["deviation"] = votes["turnout"] - votes["day_mean"]
+
+# %%
+# Number of votes on the same day
+votes["votes_that_day"] = votes.groupby("Datum")["turnout"].transform("count")
+
+# days with only one vote have deviation = 0 automatically, so drop them
+same_day = votes[votes["votes_that_day"] >= 2]
+print(len(same_day))
+
+# %%
+order = ["Mandatory Referendum", "Optional Referendum",
+         "Popular Initiative", "Counter-proposal"]
+
+left_data = []
+right_data = []
+for vote_type in order:
+    left_data.append(votes[votes["vote_type"] == vote_type]["turnout"])
+    right_data.append(same_day[same_day["vote_type"] == vote_type]["deviation"])
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+# Left: turnout per vote type
+axes[0].boxplot(left_data, tick_labels=order)
+axes[0].set_ylim(35, 65)
+axes[0].set_ylabel("Turnout in Switzerland (%)")
+axes[0].set_title("Turnout by vote type")
+
+# Right: difference to the other votes on the same day
+axes[1].boxplot(right_data, tick_labels=order)
+axes[1].axhline(0, color="grey", linestyle="--")
+axes[1].set_ylim(-1, 1)
+axes[1].set_ylabel("Difference to ballot-day mean (pp)")
+axes[1].set_title("Turnout compared to other votes on the same day")
+
+for ax in axes:
+    ax.tick_params(axis="x", rotation=20)
+
+fig.savefig(PATH + "figures/vote_type_boxplots.png", dpi=150, bbox_inches="tight")
+plt.show()
