@@ -60,6 +60,7 @@ All results are saved in 'data/results' and all figures are saved in figures
 
 ### 4. Analysis for Zurich
 
+
 ### 5. Start the app
 ```
 python -m streamlit run app/streamlit_app.py

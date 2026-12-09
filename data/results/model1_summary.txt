@@ -3,8 +3,8 @@
 Dep. Variable:                turnout   R-squared:                       0.614
 Model:                            OLS   Adj. R-squared:                  0.612
 Method:                 Least Squares   F-statistic:                     310.6
-Date:                Tue, 01 Dec 2026   Prob (F-statistic):               0.00
-Time:                        15:21:21   Log-Likelihood:                -5278.2
+Date:                Fri, 04 Dec 2026   Prob (F-statistic):               0.00
+Time:                        10:37:02   Log-Likelihood:                -5278.2
 No. Observations:                1966   AIC:                         1.058e+04
 Df Residuals:                    1955   BIC:                         1.064e+04
 Df Model:                          10                                         
