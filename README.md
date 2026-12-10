@@ -81,14 +81,16 @@ python -m streamlit run app/streamlit_app.py
 
 # Data sources 
 
-- Voting turnout: ___ (BFS)
+- Voting turnout: Federal Statistical Office (BFS), federal votes per municipality since 1960 (px-x-1703030000_101)
+    Download: https://www.pxweb.bfs.admin.ch/pxweb/de/px-x-1703030000_101/px-x-1703030000_101/px-x-1703030000_101.px
 - Socioeconomic factors: Federal Statistical Office (BFS)
     Download: https://opendata.swiss/de/dataset/regionalportrats-2021-kennzahlen-aller-gemeinden
-- Education:  Federal Statistical Office (BFS)
+- Education: Federal Statistical Office (BFS)
     Download: https://data.geo.admin.ch/browser/index.html#/collections/ch.bfs.bildungsstand
-- Income: Income: Federal Tax Administration (ESTV)
-    Download:https://www.estv2.admin.ch/d/dokumentation/zahlen_fakten/karten/dbst/2015/imposable/Daten.xls 
-- Swissvotes: ___
+- Income: Federal Tax Administration (ESTV)
+    Download: https://www.estv2.admin.ch/d/dokumentation/zahlen_fakten/karten/dbst/2015/imposable/Daten.xls
+- Swissvotes: Année Politique Suisse, University of Bern
+    Download: https://swissvotes.ch/page/dataset
 - Zurich socioeconomic factors (time series per municipality): Statistical Office of the Canton of Zurich, Gemeindeporträt
     Download: https://www.web.statistik.zh.ch/ogd/data/KANTON_ZUERICH_<ID>.csv
     IDs: 205 foreigner rate, 541 social assistance rate, 380 unemployment rate, 316 median taxable income, 95 old-age ratio, 460 population density
