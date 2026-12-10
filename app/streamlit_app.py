@@ -1,5 +1,4 @@
 import streamlit as st
-
 from municipality_map import render_municipality_map
 from swiss_findings import render_swiss_findings
 from zurich_findings import render_zurich_findings
@@ -106,6 +105,9 @@ def data_sources() -> None:
             "([data.geo.admin.ch](https://data.geo.admin.ch/browser/index.html#/collections/ch.bfs.bildungsstand))\n"
             "- **Income:** Federal Tax Administration (ESTV), income distribution 2015 "
             "([estv.admin.ch](https://www.estv2.admin.ch/d/dokumentation/zahlen_fakten/karten/dbst/2015/grafiken_2015.php))\n"
+            "- **Zurich socioeconomic factors:** Statistical Office of the Canton of Zurich, Gemeindeporträt, "
+            "time series per municipality "
+            "([opendata.swiss](https://opendata.swiss/de/organization/statistisches-amt-kanton-zuerich))\n"
             "- **Municipality mergers:** Federal Statistical Office (BFS), municipality correspondence tables"
         )
 
@@ -120,6 +122,18 @@ def data_sources() -> None:
                 "Download regression data (CSV)",
                 data=file.read(),
                 file_name="regression_data.csv",
+                mime="text/csv",
+            )
+        st.write(
+            "The cleaned data we used for the regression for Zurich: one row per municipality and year "
+            "(160 municipalities of 2026, 1962-2025), with the turnout and the socioeconomic factors. "
+            "Not every factor is available for every year."
+        )
+        with open("data/clean_data/zh_regression_panel.csv") as file:
+            st.download_button(
+                "Download Zurich regression data (CSV)",
+                data=file.read(),
+                file_name="zh_regression_panel.csv",
                 mime="text/csv",
             )
 
